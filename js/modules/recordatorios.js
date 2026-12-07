@@ -1,4 +1,5 @@
 /* ============ 13. RECORDATORIOS AUTOMÁTICOS ============ */
+
 function viewRecordatorios(){
   const alerts = computeAlerts();
   $("workspace").innerHTML = `
@@ -23,7 +24,7 @@ function viewRecordatorios(){
             <td>${esc(a.owner || "Interno Clínica")}</td>
             <td>${esc(a.desc)}</td>
             <td>
-              ${a.phone
+              ${a.actionsHTML ? a.actionsHTML : a.phone
                 ? `<a class="btn sm pri" target="_blank" href="https://wa.me/${a.phone.replace(/\D/g,"")}?text=${encodeURIComponent(`Hola ${a.owner}, le saludamos de ${state.config.nombre_clinica}. Le recordamos el control de ${a.title} (${a.desc}). ¿Desea agendar su cita?`)}"><i data-lucide="message-circle"></i> Enviar WhatsApp</a>`
                 : `<button class="btn sm" onclick="navTo('${a.route || "dashboard"}')">Revisar</button>`}
             </td>

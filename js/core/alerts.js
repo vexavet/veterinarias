@@ -55,5 +55,6 @@ function computeAlerts(){
       });
     }
   });
+  alerts.push(...agRecordatoriosPendientes());
   return alerts;
 }

@@ -21,6 +21,7 @@ function viewAgenda(){
       </div>
 
       <div style="display:grid;gap:16px">
+        <div id="ag-solicitudes" hidden></div>
         <div class="card">
           <div class="card-head">
             <span class="card-title">Sala de Espera Hoy (${salaEspera.length})</span>
@@ -63,6 +64,7 @@ function viewAgenda(){
     </div>
   `;
 
+  agCargarSolicitudes();
   const calEl = $("fc-calendar");
   if (calEl && window.FullCalendar){
     if (fcInstance) fcInstance.destroy();
@@ -71,15 +73,17 @@ function viewAgenda(){
       initialView: "timeGridWeek",
       locale: "es",
       headerToolbar: { left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,timeGridDay" },
-      slotMinTime: "07:00:00",
-      slotMaxTime: "21:00:00",
+      businessHours: agBusinessHours(),
+      slotMinTime: agSlotRange().min,
+      slotMaxTime: agSlotRange().max,
+      slotDuration: agSlotDuration(),
       height: 620,
       selectable: true,
       events: state.citas.map(c => ({
         id: c.id,
         title: `${c.mascota_nombre || "Paciente"} · ${c.tipo_servicio}`,
         start: c.fecha_inicio,
-        end: c.fecha_fin || c.fecha_inicio,
+        end: agFinDesdeInicio(c.fecha_inicio, agDuracionMin(c.tipo_servicio)),
         backgroundColor: colorMap[c.tipo_servicio] || "#0d9488",
         borderColor: colorMap[c.tipo_servicio] || "#0d9488"
       })),
@@ -134,7 +138,8 @@ async function delConsultorio(id){ await db.remove("consultorios", id); await sy
 
 function openCitaModal(id = null, defaultStart = ""){
   const c = id ? state.citas.find(x => String(x.id) === String(id)) : null;
-  const startVal = c?.fecha_inicio ? c.fecha_inicio.slice(0,16) : (defaultStart || new Date().toISOString().slice(0,11) + "09:00");
+  if (!agAntesDeAbrirCita(c)) return;
+  const startVal = c?.fecha_inicio ? c.fecha_inicio.slice(0,16) : (defaultStart || agInicioPorDefecto());
   openModal({
     title: c ? "Editar / Gestionar Cita" : "Programar Nueva Cita",
     bodyHTML: `
@@ -149,10 +154,10 @@ function openCitaModal(id = null, defaultStart = ""){
         <div>
           <label>Tipo de Servicio *</label>
           <select name="tipo_servicio">
-            ${["Consulta","Vacunación","Cirugía","Peluquería","Control","Emergencia"].map(s => `<option ${c?.tipo_servicio===s?"selected":""}>${s}</option>`).join("")}
+            ${AGENDA_TIPOS_CITA.map(s => `<option ${c?.tipo_servicio===s?"selected":""}>${s}</option>`).join("")}
           </select>
         </div>
-        <div><label>Fecha y Hora Inicio *</label><input type="datetime-local" name="fecha_inicio" value="${startVal}" required></div>
+        <div><label>Fecha y Hora Inicio *</label><input type="datetime-local" name="fecha_inicio" value="${startVal}" required><div id="cita-info" class="cl-field-help"></div></div>
         <div>
           <label>Estado de la Cita</label>
           <select name="estado">
@@ -162,7 +167,7 @@ function openCitaModal(id = null, defaultStart = ""){
         <div>
           <label>Veterinario Asignado</label>
           <select name="veterinario">
-            ${state.perfiles.map(p => `<option ${c?.veterinario===p.nombre?"selected":""}>${esc(p.nombre)}</option>`).join("")}
+            ${agVeterinariosOptionsHTML(c?.veterinario)}
           </select>
         </div>
         <div>
@@ -178,13 +183,23 @@ function openCitaModal(id = null, defaultStart = ""){
       <button type="submit" form="f-cita" class="btn pri">Guardar Cita</button>
     `
   });
+  $("f-cita").addEventListener("input", agActualizarInfoCita);
+  agActualizarInfoCita();
   $("f-cita").onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const petSel = $("cita-pet");
     const opt = petSel.options[petSel.selectedIndex];
     const start = fd.get("fecha_inicio");
-    const end = new Date(new Date(start).getTime() + 30*60000).toISOString().slice(0,16);
+    const tipo = fd.get("tipo_servicio");
+    const vet = fd.get("veterinario");
+    const end = agFinDesdeInicio(start, agDuracionMin(tipo));
+    const choque = agBuscarSolapamiento({ start, end, veterinario: vet, excludeId: c?.id });
+    if (choque){
+      toast(`${vet} ya tiene una cita a las ${choque.fecha_inicio.slice(11,16)} (${choque.mascota_nombre || "paciente"}) que se cruza con este horario.`, true);
+      return;
+    }
+    if (!agDentroDeHorario(start, end) && !confirm("La cita queda fuera del horario de atención configurado. ¿Agendarla de todos modos?")) return;
     const payload = {
       mascota_id: fd.get("mascota_id"),
       mascota_nombre: opt ? opt.text.split(" (")[0] : "Mascota",
@@ -198,13 +213,13 @@ function openCitaModal(id = null, defaultStart = ""){
       consultorio: fd.get("consultorio"),
       motivo: fd.get("motivo")
     };
-    if (c) await db.update("citas", c.id, payload);
-    else await db.insert("citas", payload);
+    const guardada = c ? await db.update("citas", c.id, payload) : await db.insert("citas", payload);
     log(c ? "Editó cita" : "Creó cita", "citas", payload.mascota_nombre);
     closeModal();
     await syncAllData();
     renderSaas();
     toast("Cita guardada en agenda.");
+    await agDespuesDeGuardarCita({ ...payload, ...(guardada || {}), id: guardada?.id ?? c?.id });
   };
 }
 async function eliminarCita(id){

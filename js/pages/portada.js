@@ -219,4 +219,5 @@ async function pintarPublico(){
     </div>
   </article>`;
   icons();
+  agMontarSolicitudPublica(publicId);
 }

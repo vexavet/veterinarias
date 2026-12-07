@@ -167,10 +167,8 @@ function renderAgendaTabHTML({ prefix, data, ov, dis = "" }){
     ? "Guarda la clínica primero y luego asigna usuarios."
     : "Aún no hay usuarios en esta clínica.";
 
-  /* Servicios para la duración personalizada */
-  const baseServ = Array.isArray(ov?.servicios_lista) ? ov.servicios_lista : DEFAULT_VET_SERVICES;
-  const custServ = Array.isArray(ov?.servicios_custom) ? ov.servicios_custom : [];
-  const servicios = Array.from(new Set([...baseServ, ...custServ]));
+  /* Tipos de cita para la duración personalizada (los mismos del formulario de citas) */
+  const servicios = AGENDA_TIPOS_CITA;
 
   return `
     <div data-ag-root>
@@ -217,7 +215,7 @@ function renderAgendaTabHTML({ prefix, data, ov, dis = "" }){
                          value="${esc(cfg.duracion_por_servicio[s] ?? "")}" placeholder="${esc(cfg.duracion_cita)} min" ${dis}>
                 </label>
               `).join("")}
-              <div class="cl-field-help" style="grid-column:1/-1">Déjalo vacío para usar la duración general.</div>
+              <div class="cl-field-help" style="grid-column:1/-1">Duración por tipo de cita. Déjalo vacío para usar la duración general.</div>
             </div>
           </div>
         </div>
@@ -237,14 +235,14 @@ function renderAgendaTabHTML({ prefix, data, ov, dis = "" }){
           <label>Usuarios en la agenda</label>
           <div>
             ${agMultiSelectHTML({ items: staff, selected: cfg.agenda_usuarios, attr: "data-ag-user", placeholder: "Selecciona usuarios", dis, emptyMsg: emptyStaff })}
-            <div class="cl-field-help">Pueden ver y agendar citas en la agenda de la clínica.</div>
+            <div class="cl-field-help">Profesionales que aparecen en la agenda y a quienes se pueden asignar citas. Vacío = todos.</div>
           </div>
         </div>
         <div class="cl-field-row">
           <label>Administradores de agenda</label>
           <div>
             ${agMultiSelectHTML({ items: staff, selected: cfg.agenda_admins, attr: "data-ag-admin", placeholder: "Selecciona administradores", dis, emptyMsg: emptyStaff })}
-            <div class="cl-field-help">Pueden gestionar la agenda de otros usuarios y cambiar su configuración.</div>
+            <div class="cl-field-help">Pueden gestionar las citas de otros usuarios; el resto solo gestiona las suyas. Vacío = sin restricción.</div>
           </div>
         </div>
       </div>
