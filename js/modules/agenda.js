@@ -77,6 +77,8 @@ function viewAgenda(){
       slotMinTime: agSlotRange().min,
       slotMaxTime: agSlotRange().max,
       slotDuration: agSlotDuration(),
+      buttonText: { today: "Hoy", month: "Mes", week: "Semana", day: "Día" },
+      allDayText: "Todo el día",
       height: 620,
       selectable: true,
       events: state.citas.map(c => ({
