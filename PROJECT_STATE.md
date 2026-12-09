@@ -3,7 +3,7 @@
 > **Instrucciones para Claude:** Este es un snapshot automático de mi proyecto. Úsalo como contexto base: asume que refleja el estado real del código. Si necesitas ver el contenido de algún archivo específico, pídemelo antes de suponer. Luego realiza la tarea que te indique abajo respetando el stack y las convenciones existentes.
 
 - **Proyecto:** `veterinarias`
-- **Generado:** 2026-12-08 10:04
+- **Generado:** 2026-12-09 10:46
 - **Sistema:** win32
 
 ## Stack y configuración
@@ -76,12 +76,13 @@ respaldo_index/
   index.html
   schema.sql
 index.html
+PROJECT_STATE.md
 project_state.py
 ```
 
 ## Estadísticas
 
-**Archivos por extensión:** .js: 44, .css: 6, .html: 2, .py: 1, .sql: 1
+**Archivos por extensión:** .js: 44, .css: 6, .html: 2, .md: 1, .py: 1, .sql: 1
 
 **Archivos más grandes:**
 - respaldo_index\index.html (347.3 KB)
@@ -101,11 +102,12 @@ origin	https://github.com/vexavet/veterinarias.git (fetch)
 
 **Cambios sin commitear:**
 ```
-?? project_state.py
+(limpio)
 ```
 
 **Últimos 10 commits:**
 ```
+ff3f3ae 2026-12-08 Cesar_Fernandez: Agregue_archivo_para estado actual del proyecto
 c9d680a 2026-12-07 Cesar_Fernandez: agenda-cambio de idioma ingles a español
 aa5c9ab 2026-12-07 Cesar_Fernandez: Modificacion de la pestaña Agenda y Disponibilidad
 5041c17 2026-12-03 Cesar_Fernandez: update-agenda registro a base de datos
@@ -115,16 +117,16 @@ aa5c9ab 2026-12-07 Cesar_Fernandez: Modificacion de la pestaña Agenda y Disponi
 410aa59 2026-12-01 Cesar_Fernandez: update-veterinaria-dividido
 368058f 2026-12-01 Ing_Cesar_Fernandez: update-roles y usuarios
 4d02722 2026-11-30 Ing_Cesar_Fernandez: update-interfaces de configuracion
-de6eed0 2026-11-30 Ing_Cesar_Fernandez: update
 ```
 
 ## TODO / FIXME en el código
 
+- `PROJECT_STATE.md:121` ## TODO / FIXME en el código
+- `PROJECT_STATE.md:123` - `project_state.py:42` MARKERS = ("TODO", "FIXME", "HACK", "XXX")
+- `PROJECT_STATE.md:124` - `project_state.py:218` sec.append("## TODO / FIXME en el código\n\n" + todo_section(root))
 - `project_state.py:42` MARKERS = ("TODO", "FIXME", "HACK", "XXX")
 - `project_state.py:218` sec.append("## TODO / FIXME en el código\n\n" + todo_section(root))
 
 ## Lo que necesito ahora
 
 <!-- Escribe aquí tu solicitud para Claude -->
-
-¿que tengo en agenda?
