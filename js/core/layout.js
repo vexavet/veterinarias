@@ -174,12 +174,10 @@ function renderSaas(){
             <i data-lucide="bell" style="width:18px;height:18px"></i>
             ${alerts.length ? `<span class="notif-dot"></span>` : ""}
           </button>
-          <button type="button" class="user-pill" onclick="abrirCuenta()">
+          <button type="button" class="user-pill" id="btn-user" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu">
             <span class="user-ava">${userAvatarHTML(perfil)}</span>
             <span class="hide-sm">${esc(perfil.nombre)}</span>
-          </button>
-          <button type="button" class="icon-btn" title="Cerrar sesión" onclick="cerrarSesion()">
-            <i data-lucide="log-out" style="width:17px;height:17px"></i>
+            <i data-lucide="chevron-down" class="um-caret"></i>
           </button>
         </div>
         <div class="notif-pop" id="notif-pop" hidden>
@@ -199,6 +197,7 @@ function renderSaas(){
             `).join("") : `<div style="padding:18px;text-align:center;color:#64748b;font-size:.86rem">Sin alertas pendientes hoy.</div>`}
           </div>
         </div>
+        ${userMenuHTML()}
       </header>
       ${superBanner}
       <main class="workspace" id="workspace"></main>
@@ -216,6 +215,7 @@ function renderSaas(){
     e.stopPropagation();
     $("notif-pop").hidden = !$("notif-pop").hidden;
   };
+  initUserMenu();
   if (!window._saasOutsideBound){
     window._saasOutsideBound = true;
     document.addEventListener("click", e => {

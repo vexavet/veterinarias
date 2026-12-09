@@ -124,3 +124,93 @@ table.saas-tbl tr:hover td{background:#f8fafc}
   .saas-main,.workspace{padding:0!important;margin:0!important;max-width:100%!important}
   body{background:#fff!important}
 }
+
+/* ================= MENÚ DESPLEGABLE DEL USUARIO =================
+   Agregar al FINAL de css/workspace.css                              */
+
+.user-pill{transition:background .15s,border-color .15s,box-shadow .15s}
+.user-pill:hover{background:#f1f5f9;border-color:#94a3b8}
+.user-pill:focus-visible{outline:2px solid var(--saas-pri);outline-offset:2px}
+.um-caret{width:15px!important;height:15px!important;color:var(--saas-muted);transition:transform .2s ease;flex-shrink:0}
+.user-pill[aria-expanded="true"] .um-caret{transform:rotate(180deg)}
+.user-pill[aria-expanded="true"]{border-color:var(--saas-pri);background:#fff}
+
+/* ---- Panel ---- */
+.user-menu{
+  position:absolute;top:58px;right:22px;z-index:60;
+  width:min(340px,calc(100vw - 24px));
+  background:#fff;border:1px solid var(--saas-border);border-radius:18px;
+  box-shadow:0 18px 40px -12px rgba(15,23,42,.28),0 4px 12px rgba(15,23,42,.08);
+  overflow:hidden;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateY(-8px) scale(.97);transform-origin:top right;
+  transition:opacity .18s ease,transform .18s ease,visibility 0s linear .18s;
+}
+.user-menu.open{
+  opacity:1;visibility:visible;pointer-events:auto;transform:none;
+  transition:opacity .18s ease,transform .18s ease,visibility 0s;
+}
+
+/* ---- Cabecera ---- */
+.um-head{display:flex;align-items:center;gap:14px;padding:18px 18px 14px;
+  background:linear-gradient(180deg,var(--saas-pri-soft) 0%,#fff 100%)}
+.um-ava{width:52px;height:52px;border-radius:14px;flex:none;overflow:hidden;
+  background:#fff;color:var(--saas-pri-dark);border:1px solid rgba(15,118,110,.25);
+  display:grid;place-items:center;font:700 1.25rem "Bricolage Grotesque",sans-serif}
+.um-ava img{width:100%;height:100%;object-fit:cover}
+.um-id{min-width:0;display:grid;gap:5px;justify-items:start}
+.um-id strong{font:700 1.02rem "Bricolage Grotesque",sans-serif;color:var(--saas-ink);
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.um-rol{font:600 .72rem Figtree,sans-serif;color:var(--saas-pri-dark);background:#fff;
+  border:1px solid rgba(15,118,110,.25);border-radius:99px;padding:3px 10px}
+
+/* ---- Notificaciones ---- */
+.um-push{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px 18px;border-top:1px solid var(--saas-border);border-bottom:1px solid var(--saas-border);
+  font:600 .84rem Figtree,sans-serif;color:var(--saas-ink)}
+.um-switch{position:relative;display:inline-flex;align-items:center;justify-content:flex-end;
+  width:64px;height:30px;padding:0 9px;border:0;border-radius:99px;cursor:pointer;
+  background:#e2e8f0;color:#475569;font:700 .74rem Figtree,sans-serif;
+  transition:background .2s,color .2s}
+.um-switch .um-knob{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.3);transition:transform .2s ease}
+.um-switch.on{background:var(--saas-pri);color:#fff;justify-content:flex-start}
+.um-switch.on .um-knob{transform:translateX(34px)}
+.um-switch:focus-visible{outline:2px solid var(--saas-pri);outline-offset:2px}
+
+/* ---- Opciones ---- */
+.um-list{padding:6px}
+.um-item{line-height:1.25;display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:0;border-radius:12px;
+  background:transparent;cursor:pointer;text-align:left;font-family:Figtree,sans-serif;color:var(--saas-ink);
+  transition:background .12s}
+button.um-item:hover,button.um-item:focus-visible{background:#f1f5f9;outline:none}
+.um-static{cursor:default}
+.um-ico{width:36px;height:36px;border-radius:10px;flex:none;display:grid;place-items:center;
+  background:var(--saas-pri-soft);color:var(--saas-pri-dark)}
+.um-ico i,.um-ico svg{width:18px;height:18px}
+.um-ico-plan{background:#fee2e2;color:#b91c1c}
+.um-txt{display:grid;gap:2px;min-width:0;flex:1}
+.um-txt b{font-weight:700;font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.um-txt small{font-size:.78rem;color:var(--saas-muted);line-height:1.3}
+.um-chev{width:16px!important;height:16px!important;color:#94a3b8;flex:none}
+.um-state{font-weight:700}
+.um-state.ok{color:#15803d}.um-state.warn{color:#b45309}.um-state.err{color:#b91c1c}
+
+/* ---- Pie ---- */
+.um-foot{padding:6px 12px 14px;border-top:1px solid var(--saas-border);margin-top:2px}
+.um-logout{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:9px 16px;border:0;
+  border-radius:10px;background:#f1f5f9;color:var(--saas-ink);font:600 .85rem Figtree,sans-serif;cursor:pointer;
+  transition:background .12s,color .12s}
+.um-logout:hover,.um-logout:focus-visible{background:#fee2e2;color:#b91c1c;outline:none}
+.um-logout i,.um-logout svg{width:16px;height:16px}
+
+/* ---- Responsivo ---- */
+@media (max-width:640px){
+  .user-menu{left:12px;right:12px;width:auto;top:60px;max-height:calc(100dvh - 76px);overflow-y:auto;
+    transform-origin:top center}
+  .um-logout{width:100%;justify-content:center}
+}
+@media (prefers-reduced-motion:reduce){
+  .user-menu,.user-menu.open,.um-caret,.um-switch,.um-switch .um-knob{transition:none}
+}
+@media print{.user-menu{display:none}}
