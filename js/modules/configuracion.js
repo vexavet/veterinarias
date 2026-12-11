@@ -175,6 +175,9 @@ function viewConfiguracion(){
     const ag = extractAgendaFromForm(formEl);
     if (ag.error){ toast(ag.error, true); return; }
 
+    const fis = extractFiscalFromForm(formEl);
+    if (fis.error){ toast(fis.error, true); return; }
+
     const dbPayload = {
       nombre: nombreVal,
       nit_ruc: rucVal,
@@ -207,6 +210,7 @@ function viewConfiguracion(){
       logo_url: cfgClinicLogoDraft || null,
       sedes: (fd.get("sedes") || "").trim(),
       config_agenda: ag.config,
+      perfil_fiscal: fis.data,
       logo_url: cfgClinicLogoDraft || null
     };
 
@@ -237,6 +241,7 @@ function viewConfiguracion(){
       formato_hora: locSrv.formato_hora,
       horario: dbPayload.horario,
       ...ag.config,
+      perfil_fiscal: fis.data,
       moneda: dbPayload.moneda,
       regimen_fiscal: (fd.get("regimen_fiscal") || "").trim(),
       impuesto_nombre: dbPayload.impuesto_nombre,

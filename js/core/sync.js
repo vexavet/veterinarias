@@ -69,7 +69,8 @@ async function syncAllData(){
       servicios_activos: ov.servicios_activos || DEFAULT_VET_SERVICES.join(", "),
       duracion_cita: activeClin.config_agenda?.duracion_cita || ov.duracion_cita || 30,
       dias_laborales: activeClin.config_agenda?.dias_laborales || ov.dias_laborales || "Lunes a Sábado",
-      ...normalizeAgendaConfig({ ...ov, ...(activeClin.config_agenda || {}) }),
+      ...normalizeAgendaConfig({ ...ov, ...(activeClin.config_agenda || {}) }), //agenda
+      perfil_fiscal: activeClin.perfil_fiscal || ov.perfil_fiscal || {}, //perfil fiscal
       regimen_fiscal: ov.regimen_fiscal || "Régimen General",
       prefijo_factura: ov.prefijo_factura || "FAC-",
       alerta_stock_dias: ov.alerta_stock_dias ?? 30,

@@ -384,12 +384,10 @@ function renderClinicTabPanelsHTML({ prefix, data, ov, logoUrl, dis = "", includ
 
     <!-- PESTAÑA 4: PERFIL FISCAL -->
     <div data-${prefix}-panel="fiscal" ${show("fiscal")}>
-      <div class="form-grid">
-        <div><label>Símbolo de Moneda</label><input name="moneda" value="${esc(monedaVal)}" ${dis}></div>
-        <div><label>Régimen Tributario</label><input name="regimen_fiscal" value="${esc(regFiscalVal)}" ${dis}></div>
-        <div><label>Nombre del Impuesto (IVA / IGV)</label><input name="impuesto_nombre" value="${esc(impNomVal)}" ${dis}></div>
-        <div><label>Porcentaje de Impuesto (%)</label><input type="number" step="0.01" name="impuesto_porcentaje" value="${esc(impPctVal)}" ${dis}></div>
-      </div>
+      ${renderFiscalTabHTML({ data, ov, dis, imp: { moneda: monedaVal, regimen: regFiscalVal, nombre: impNomVal, pct: impPctVal } })}
+    </div>
+
+      
     </div>
 
     <!-- PESTAÑA 5: VENTAS E INVENTARIO -->

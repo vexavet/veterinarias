@@ -180,3 +180,30 @@
   .ag-ch{flex-direction:column;gap:4px}
   .ag-ch .vx-switch-text{display:block;font-size:.72rem;font-weight:600;color:#475569}
 }
+
+
+/* ================= PESTAÑA PERFIL FISCAL =================
+   Agregar al FINAL de css/clinic-form.css
+   (reutiliza .cl-sec-block, .cl-sec-heading, .cl-field-row, .cl-field-help) */
+
+/* Campo con ícono a la izquierda (teléfono, correo) */
+.fs-group{display:flex;align-items:stretch}
+.fs-icon{display:grid;place-items:center;width:46px;flex:none;background:#f1f5f9;color:#64748b;
+  border:1px solid var(--saas-border);border-right:0;border-radius:10px 0 0 10px}
+.fs-group input{flex:1;min-width:0;border-top-left-radius:0;border-bottom-left-radius:0}
+
+/* Dirección (texto) + ciudad (lista), pegados como en el modelo */
+.fs-addr{display:grid;grid-template-columns:1.5fr 1fr;align-items:stretch}
+.fs-addr input{border-top-right-radius:0;border-bottom-right-radius:0}
+.fs-addr select{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px}
+
+/* Casilla de factura electrónica */
+.fs-check{display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin:0;
+  font-weight:700;color:var(--saas-ink);line-height:1.4;font-size:.88rem}
+.fs-check input{width:18px;height:18px;margin-top:2px;flex:none;accent-color:var(--saas-pri);cursor:pointer}
+.fs-check input:disabled{cursor:not-allowed}
+
+@media (max-width:720px){
+  .fs-addr{grid-template-columns:1fr;gap:8px}
+  .fs-addr input,.fs-addr select{border-radius:10px;margin-left:0}
+}
