@@ -120,6 +120,7 @@ function viewConfiguracion(){
   initPhoneIntlWidget("cfg");
   initClinicLocationAndServices("cfg", { logoUrl: currentClinicLogo, disabled: !editing });
   initClinicAgenda("cfg", { disabled: !editing });   // en configuracion.js
+  initClinicVentas("cfg", { disabled: !editing });
   
 
   if (!editing){
@@ -178,6 +179,9 @@ function viewConfiguracion(){
     const fis = extractFiscalFromForm(formEl);
     if (fis.error){ toast(fis.error, true); return; }
 
+    const vx = extractVentasFromForm(formEl);
+    if (vx.error){ toast(vx.error, true); return; }
+
     const dbPayload = {
       nombre: nombreVal,
       nit_ruc: rucVal,
@@ -211,6 +215,7 @@ function viewConfiguracion(){
       sedes: (fd.get("sedes") || "").trim(),
       config_agenda: ag.config,
       perfil_fiscal: fis.data,
+      config_ventas: vx.config,
       logo_url: cfgClinicLogoDraft || null
     };
 
@@ -242,6 +247,7 @@ function viewConfiguracion(){
       horario: dbPayload.horario,
       ...ag.config,
       perfil_fiscal: fis.data,
+      config_ventas: vx.config,
       moneda: dbPayload.moneda,
       regimen_fiscal: (fd.get("regimen_fiscal") || "").trim(),
       impuesto_nombre: dbPayload.impuesto_nombre,

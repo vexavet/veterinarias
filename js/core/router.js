@@ -21,5 +21,6 @@ function renderModule(){
     configuracion: viewConfiguracion,
     auditoria: viewAuditoria
   };
+  if (!vxRutaPermitida(state.route)) return vxVistaBloqueada();
   (routes[state.route] || viewDashboard)();
 }

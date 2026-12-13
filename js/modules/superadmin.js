@@ -88,6 +88,7 @@ function openClinicaModal(id = null){
   initPhoneIntlWidget("mcl");
   initClinicLocationAndServices("mcl", { logoUrl: modalClinicLogoDataUrl, disabled: false });
   initClinicAgenda("mcl", { disabled: false });
+  initClinicVentas("mcl", { disabled: false });
 
   $("mcl-logo-btn").onclick = () => $("mcl-logo-file").click();
   $("mcl-logo-file").onchange = async e => {
@@ -129,6 +130,9 @@ function openClinicaModal(id = null){
     const fis = extractFiscalFromForm(formEl);
     if (fis.error){ toast(fis.error, true); return; }
 
+    const vx = extractVentasFromForm(formEl);
+    if (vx.error){ toast(vx.error, true); return; }
+
     const dbPayload = {
       nombre: nombreVal,
       nit_ruc: rucVal,
@@ -162,6 +166,7 @@ function openClinicaModal(id = null){
       sedes: (fd.get("sedes") || "").trim(),
       config_agenda: ag.config,
       perfil_fiscal: fis.data,
+      config_ventas: vx.config,
       logo_url: modalClinicLogoDataUrl || null
     };
 
@@ -203,6 +208,7 @@ function openClinicaModal(id = null){
       horario: dbPayload.horario,
       ...ag.config,
       perfil_fiscal: fis.data,
+      config_ventas: vx.config,
       moneda: dbPayload.moneda,
       regimen_fiscal: (fd.get("regimen_fiscal") || "").trim(),
       impuesto_nombre: dbPayload.impuesto_nombre,

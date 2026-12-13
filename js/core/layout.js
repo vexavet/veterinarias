@@ -98,6 +98,8 @@ function renderSaas(){
     ]}] : [])
   ];
 
+  vxFiltrarMenu(menuGroups);
+
   const superBanner = isSuperAdmin()
     ? `<div class="sync-banner no-print">
         <span><strong>Modo Super Admin Vexavet:</strong> Visualizando clínica activa <strong>${esc(state.config.nombre_clinica)}</strong> (RUC: <strong>${esc(clinicRuc)}</strong>)</span>

@@ -249,6 +249,7 @@ function openConsultaModal(petId = null){
     payload.temperatura = payload.temperatura ? Number(payload.temperatura) : null;
     payload.frecuencia_cardiaca = payload.frecuencia_cardiaca ? Number(payload.frecuencia_cardiaca) : null;
     await db.insert("consultas", payload);
+    await vxVincularARecibo("consultas", payload, payload.mascota_id);
     if (payload.peso_kg) await db.update("mascotas", payload.mascota_id, { peso_kg: payload.peso_kg });
     log("Registró consulta", "consultas", payload.motivo);
     closeModal();
@@ -279,6 +280,7 @@ function openVacunaModal(pid){
     const payload = { mascota_id: pid, ...Object.fromEntries(new FormData(e.target)) };
     payload.proxima_dosis = payload.proxima_dosis || null;
     await db.insert("vacunas", payload);
+    await vxVincularARecibo("vacunaciones", payload, pid);
     await db.update("mascotas", pid, { vacunas_al_dia: true });
     log("Aplicó vacuna", "vacunas", payload.vacuna);
     closeModal();
@@ -307,6 +309,7 @@ function openDespModal(pid){
     const payload = { mascota_id: pid, ...Object.fromEntries(new FormData(e.target)) };
     payload.proxima_dosis = payload.proxima_dosis || null;
     await db.insert("desparasitaciones", payload);
+    await vxVincularARecibo("desparasitaciones", payload, pid);
     closeModal();
     await syncAllData();
     renderSaas();
@@ -332,6 +335,7 @@ function openCirugiaModal(pid){
     e.preventDefault();
     const payload = { mascota_id: pid, ...Object.fromEntries(new FormData(e.target)) };
     await db.insert("cirugias", payload);
+    await vxVincularARecibo("cirugias", payload, pid);
     closeModal();
     await syncAllData();
     renderSaas();
@@ -356,6 +360,7 @@ function openExamenModal(pid){
     e.preventDefault();
     const payload = { mascota_id: pid, ...Object.fromEntries(new FormData(e.target)) };
     await db.insert("examenes", payload);
+    await vxVincularARecibo(vxFormExamen(payload), payload, pid);
     closeModal();
     await syncAllData();
     renderSaas();
@@ -381,6 +386,7 @@ function openMedicacionModal(pid){
     e.preventDefault();
     const payload = { mascota_id: pid, ...Object.fromEntries(new FormData(e.target)) };
     await db.insert("medicacion", payload);
+    await vxVincularARecibo("formulas", payload, pid);
     closeModal();
     await syncAllData();
     renderSaas();

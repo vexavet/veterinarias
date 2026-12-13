@@ -1,5 +1,32 @@
-/* ============ 10. PUNTO DE VENTA (POS) ============ */
+/* ============ 10. PUNTO DE VENTA (POS) ============
+   Archivo: js/modules/pos.js  (reemplaza al anterior)
+   Usa las reglas de js/services/ventas-rules.js
+*/
+
+state.posDraft = state.posDraft || { cliente: "", ident: "", pet: "", pago: "", pagado: "" };
+
+function posGuardarBorrador(){
+  const g = id => $(id)?.value;
+  state.posDraft = {
+    cliente: g("pos-cliente") ?? state.posDraft.cliente,
+    ident: g("pos-ident") ?? state.posDraft.ident,
+    pet: g("pos-pet") ?? state.posDraft.pet,
+    pago: g("pos-pago") ?? state.posDraft.pago,
+    pagado: state.posDraft.pagado          // solo cambia cuando el usuario escribe el monto
+  };
+}
+
 function addToCart(item){
+  if (item.type === "producto" && !vxCfg().permitir_sobreventa){
+    const prod = state.productos.find(p => String(p.id) === String(item.id));
+    const enCarro = state.cart.find(c => c.key === item.key)?.qty || 0;
+    if (prod && enCarro + 1 > Number(prod.existencias || 0)){
+      toast(`Stock insuficiente de ${prod.nombre} (disponible: ${prod.existencias}).`, true);
+      return;
+    }
+  }
+  posGuardarBorrador();
+  state.posDraft.pagado = "";
   const ex = state.cart.find(c => c.key === item.key);
   if (ex) ex.qty += 1;
   else state.cart.push({ ...item, qty: 1 });
@@ -13,11 +40,64 @@ function addProcToPOS(procId){
   toast(`Añadido al POS: ${p.nombre}`);
 }
 
+/* Cambia la cantidad de una línea respetando el stock (salvo que se permita sobreventa) */
+function posCambiarCantidad(idx, delta){
+  const it = state.cart[idx];
+  if (!it) return;
+  const nueva = Math.max(1, it.qty + delta);
+  if (delta > 0 && it.type === "producto" && !vxCfg().permitir_sobreventa){
+    const prod = state.productos.find(p => String(p.id) === String(it.id));
+    if (prod && nueva > Number(prod.existencias || 0)){
+      toast(`Stock insuficiente de ${prod.nombre} (disponible: ${prod.existencias}).`, true);
+      return;
+    }
+  }
+  posGuardarBorrador();
+  state.posDraft.pagado = "";
+  it.qty = nueva;
+  renderSaas();
+}
+function posQuitar(idx){ posGuardarBorrador(); state.posDraft.pagado = ""; state.cart.splice(idx, 1); renderSaas(); }
+function posVaciar(){ state.cart = []; posGuardarBorrador(); state.posDraft.pagado = ""; renderSaas(); }
+function posCambiarPrecio(idx, valor){
+  const it = state.cart[idx];
+  if (!it) return;
+  it.price = Math.max(0, Number(valor) || 0);
+  posGuardarBorrador();
+  state.posDraft.pagado = "";
+  renderSaas();
+}
+
+/* Carga al ticket todos los cargos pendientes de un propietario */
+function posCargarCliente(indice){
+  const g = vxCargosAgrupados()[indice];
+  if (!g) return;
+  g.items.forEach(c => {
+    const key = "cargo-" + c.id;
+    if (state.cart.some(x => x.key === key)) return;
+    state.cart.push({
+      key, type: c.tipo || "servicio", id: c.ref_id || "", name: c.descripcion,
+      price: Number(c.precio || 0), qty: Number(c.cantidad || 1), cargoId: c.id
+    });
+  });
+  const pet = g.items.find(c => c.mascota_nombre)?.mascota_nombre || "";
+  state.posDraft = { ...state.posDraft, pagado: "", cliente: g.propietario === "Sin propietario" ? "" : g.propietario, pet };
+  const prop = state.propietarios.find(p => vxNorm(p.nombre) === vxNorm(g.propietario));
+  if (prop?.identificacion) state.posDraft.ident = prop.identificacion;
+  renderSaas();
+}
+
 function viewPOS(){
+  const cfg = vxCfg();
+  const d = state.posDraft;
   const subtotal = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
   const taxRate = Number(state.config.impuesto_porcentaje || 0) / 100;
   const tax = subtotal * taxRate;
   const total = subtotal + tax;
+  const req = vxRequisitoCaja();
+  const turno = vxTurnoActivo();
+  const grupos = vxCargosAgrupados();
+  const pagadoVal = d.pagado !== "" ? d.pagado : total.toFixed(2);
 
   $("workspace").innerHTML = `
     <div class="page-head">
@@ -28,6 +108,18 @@ function viewPOS(){
       <button class="btn" onclick="navTo('facturacion')"><i data-lucide="receipt"></i> Ver Ventas y Caja</button>
     </div>
 
+    ${cfg.usar_turnos ? `
+    <div class="vx-turno-bar ${turno ? "on" : ""}">
+      <span>${turno
+        ? `<strong>Turno abierto</strong> desde ${esc(fechaHora(turno.abierto_en || turno.creado_en))} · Efectivo inicial ${money(turno.monto_inicial)}`
+        : req.ok === false && !vxUsuarioAutorizadoCaja()
+          ? `<strong>Sin autorización:</strong> tu usuario no está habilitado para usar turnos.`
+          : `<strong>Sin turno abierto.</strong> Ábrelo para poder cobrar.`}</span>
+      ${turno
+        ? `<button class="btn sm" onclick="openCerrarTurnoModal('${turno.id}')">Cerrar turno</button>`
+        : vxUsuarioAutorizadoCaja() ? `<button class="btn sm pri" onclick="openTurnoModal()">Abrir turno</button>` : ""}
+    </div>` : ""}
+
     <div class="pos-layout">
       <div class="card">
         <div class="card-head">
@@ -35,6 +127,19 @@ function viewPOS(){
           <span class="badge b-teal">${state.productos.length + state.procedimientos.length} ítems</span>
         </div>
         <div class="card-body">
+          ${grupos.length ? `
+          <div class="vx-cargos">
+            <h4>CARGOS PENDIENTES POR COBRAR (${grupos.reduce((n, g) => n + g.items.length, 0)})</h4>
+            ${grupos.map((g, i) => `
+              <div class="vx-cargo-grupo">
+                <div>
+                  <strong>${esc(g.propietario)}</strong>
+                  <small>${g.items.map(c => esc(c.descripcion)).join(" · ")}</small>
+                </div>
+                <button type="button" class="btn sm pri" onclick="posCargarCliente(${i})">Cargar al ticket · ${money(g.items.reduce((s, c) => s + Number(c.precio) * Number(c.cantidad), 0))}</button>
+              </div>`).join("")}
+          </div>` : ""}
+
           <h4 style="margin-bottom:10px;font-size:.9rem;color:#64748b">SERVICIOS Y PROCEDIMIENTOS</h4>
           <div class="prod-grid" style="margin-bottom:18px" id="pos-serv-grid">
             ${(state.procedimientos.length ? state.procedimientos : [
@@ -53,7 +158,7 @@ function viewPOS(){
           <h4 style="margin-bottom:10px;font-size:.9rem;color:#64748b">FARMACIA Y PRODUCTOS EN INVENTARIO</h4>
           <div class="prod-grid" id="pos-prod-grid">
             ${state.productos.map(p => `
-              <button type="button" class="prod-tile" ${Number(p.existencias)<=0?"disabled":""} onclick='addToCart(${JSON.stringify({key:"prd-"+p.id,type:"producto",id:p.id,name:p.nombre,price:Number(p.precio_venta||0),stock:Number(p.existencias||0)})})'>
+              <button type="button" class="prod-tile" ${Number(p.existencias)<=0 && !cfg.permitir_sobreventa ? "disabled" : ""} onclick='addToCart(${JSON.stringify({key:"prd-"+p.id,type:"producto",id:p.id,name:p.nombre,price:Number(p.precio_venta||0)})})'>
                 <div style="display:flex;justify-content:space-between;width:100%">
                   <span class="badge ${Number(p.existencias)<=Number(p.stock_minimo||5)?"b-warn":"b-gray"}">Stock: ${p.existencias}</span>
                 </div>
@@ -68,20 +173,24 @@ function viewPOS(){
       <div class="card">
         <div class="card-head">
           <span class="card-title">Ticket de Venta Actual</span>
-          ${state.cart.length ? `<button class="btn sm pel" onclick="state.cart=[];renderSaas()">Vaciar</button>` : ""}
+          ${state.cart.length ? `<button class="btn sm pel" onclick="posVaciar()">Vaciar</button>` : ""}
         </div>
         <div class="card-body">
           <div class="form-grid" style="margin-bottom:12px">
             <div>
               <label>Cliente / Propietario</label>
-              <input id="pos-cliente" list="dl-pos-cli" placeholder="Consumidor Final">
+              <input id="pos-cliente" list="dl-pos-cli" placeholder="Consumidor Final" value="${esc(d.cliente)}">
               <datalist id="dl-pos-cli">${state.propietarios.map(p=>`<option value="${esc(p.nombre)}">`).join("")}</datalist>
             </div>
             <div>
+              <label>Cédula / RUC (opcional)</label>
+              <input id="pos-ident" inputmode="numeric" maxlength="20" placeholder="9999999999999" value="${esc(d.ident)}">
+            </div>
+            <div class="full">
               <label>Paciente (Opcional)</label>
               <select id="pos-pet">
                 <option value="">Ninguno</option>
-                ${state.mascotas.map(m=>`<option value="${esc(m.nombre)}">${esc(m.nombre)}</option>`).join("")}
+                ${state.mascotas.map(m=>`<option value="${esc(m.nombre)}" ${m.nombre===d.pet?"selected":""}>${esc(m.nombre)}</option>`).join("")}
               </select>
             </div>
           </div>
@@ -91,13 +200,15 @@ function viewPOS(){
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.86rem">
                 <div style="min-width:0;flex:1">
                   <strong>${esc(it.name)}</strong>
-                  <div style="font-size:.75rem;color:#64748b">${money(it.price)} c/u</div>
+                  <div style="font-size:.75rem;color:#64748b">${it.cargoId
+                    ? `Precio c/u <input type="number" step="0.01" min="0" value="${it.price}" style="width:78px;min-height:26px;padding:2px 6px" onchange="posCambiarPrecio(${idx}, this.value)">`
+                    : `${money(it.price)} c/u`}</div>
                 </div>
                 <div class="fila" style="gap:4px">
-                  <button class="btn sm" onclick="state.cart[${idx}].qty=Math.max(1,state.cart[${idx}].qty-1);renderSaas()">-</button>
+                  <button class="btn sm" onclick="posCambiarCantidad(${idx}, -1)">-</button>
                   <span style="min-width:22px;text-align:center;font-weight:700">${it.qty}</span>
-                  <button class="btn sm" onclick="state.cart[${idx}].qty+=1;renderSaas()">+</button>
-                  <button class="btn sm pel" onclick="state.cart.splice(${idx},1);renderSaas()">✕</button>
+                  <button class="btn sm" onclick="posCambiarCantidad(${idx}, 1)">+</button>
+                  <button class="btn sm pel" onclick="posQuitar(${idx})">✕</button>
                 </div>
                 <strong style="min-width:65px;text-align:right">${money(it.price * it.qty)}</strong>
               </div>
@@ -110,14 +221,23 @@ function viewPOS(){
             <div style="display:flex;justify-content:space-between;font-size:1.15rem;padding-top:6px;border-top:1px dashed #cbd5e1"><span>TOTAL A COBRAR:</span><strong style="color:var(--saas-pri)">${money(total)}</strong></div>
           </div>
 
-          <div style="margin-bottom:12px">
-            <label>Método de Pago</label>
-            <select id="pos-pago">
-              ${(state.config.metodos_pago || "Efectivo,Tarjeta,Transferencia").split(",").map(m => `<option>${esc(m.trim())}</option>`).join("")}
-            </select>
+          <div class="form-grid" style="margin-bottom:12px">
+            <div>
+              <label>Método de Pago</label>
+              <select id="pos-pago">
+                ${vxMetodosPago().map(m => `<option ${m===d.pago?"selected":""}>${esc(m)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label>Monto pagado</label>
+              <input id="pos-pagado" type="number" step="0.01" min="0" max="${total.toFixed(2)}" value="${esc(pagadoVal)}" ${cfg.prevenir_saldo_pendiente ? "readonly" : ""}>
+            </div>
+            <div class="full"><div id="pos-saldo" class="cl-field-help"></div></div>
           </div>
 
-          <button class="btn pri" style="width:100%;min-height:44px;font-size:.98rem" ${!state.cart.length?"disabled":""} id="pos-cobrar">
+          ${!req.ok ? `<div class="vx-aviso">${esc(req.msg)}</div>` : ""}
+
+          <button class="btn pri" style="width:100%;min-height:44px;font-size:.98rem" ${!state.cart.length || !req.ok ? "disabled" : ""} id="pos-cobrar">
             <i data-lucide="check-circle-2"></i> Procesar Cobro y Emitir Comprobante
           </button>
         </div>
@@ -132,47 +252,122 @@ function viewPOS(){
     });
   };
 
-  $("pos-cobrar").onclick = async () => {
-    if (!state.cart.length) return;
-    $("pos-cobrar").disabled = true;
-    const numero = "FAC-" + String(state.ventas.length + 1).padStart(5, "0");
-    const venta = await db.insert("ventas", {
-      numero_factura: numero,
-      cliente_nombre: $("pos-cliente").value.trim() || "Consumidor Final",
-      mascota_nombre: $("pos-pet").value || "",
-      items_json: JSON.stringify(state.cart),
-      subtotal,
-      impuesto: tax,
-      total,
-      metodo_pago: $("pos-pago").value,
-      estado: "Pagada"
-    });
+  /* Guarda el borrador de datos del cliente para que no se pierdan al volver a dibujar */
+  ["pos-cliente", "pos-ident", "pos-pet", "pos-pago"].forEach(id => {
+    $(id).addEventListener("input", posGuardarBorrador);
+    $(id).addEventListener("change", posGuardarBorrador);
+  });
+  /* Al elegir un propietario conocido se completa su identificación */
+  $("pos-cliente").addEventListener("change", e => {
+    const prop = state.propietarios.find(p => vxNorm(p.nombre) === vxNorm(e.target.value));
+    if (prop?.identificacion && !$("pos-ident").value) $("pos-ident").value = prop.identificacion;
+    posGuardarBorrador();
+  });
+
+  const pintarSaldo = () => {
+    const pagado = Number($("pos-pagado").value) || 0;
+    const saldo = vxRound(total - pagado);
+    $("pos-saldo").innerHTML = !state.cart.length ? "" :
+      saldo > 0.004 ? `Saldo pendiente: <strong style="color:#b45309">${money(saldo)}</strong>`
+      : cfg.prevenir_saldo_pendiente ? "Se cobra el total (los pagos parciales están desactivados)." : "Pago completo.";
+  };
+  $("pos-pagado").addEventListener("input", () => { state.posDraft.pagado = $("pos-pagado").value; pintarSaldo(); });
+  pintarSaldo();
+
+  $("pos-cobrar").onclick = posProcesarCobro;
+}
+
+async function posProcesarCobro(){
+  if (!state.cart.length) return;
+  const cfg = vxCfg();
+  const req = vxRequisitoCaja();
+  if (!req.ok){ toast(req.msg, true); if (req.abrir) openTurnoModal(); return; }
+  if (!vxPosActivo()){ toast("El punto de venta está deshabilitado.", true); return; }
+
+  const subtotal = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const tax = subtotal * (Number(state.config.impuesto_porcentaje || 0) / 100);
+  const total = vxRound(subtotal + tax);
+  const cliente = $("pos-cliente").value.trim();
+  const pagadoIn = $("pos-pagado").value === "" ? total : Number($("pos-pagado").value);
+  const pagado = vxRound(Math.min(total, Math.max(0, pagadoIn)));
+  const saldo = vxRound(total - pagado);
+
+  /* Stock: sin sobreventa no se puede vender más de lo disponible */
+  if (!cfg.permitir_sobreventa){
     for (const it of state.cart){
-      if (it.type === "producto"){
-        const prod = state.productos.find(p => String(p.id) === String(it.id));
-        if (prod){
-          const nuevoStock = Math.max(0, Number(prod.existencias || 0) - it.qty);
-          await db.update("productos", prod.id, { existencias: nuevoStock });
-          await db.insert("movimientos_inventario", {
-            producto_id: prod.id,
-            producto_nombre: prod.nombre,
-            tipo: "Salida Venta",
-            cantidad: it.qty,
-            motivo: `Venta ${numero}`
-          });
-        }
+      if (it.type !== "producto") continue;
+      const prod = state.productos.find(p => String(p.id) === String(it.id));
+      if (prod && it.qty > Number(prod.existencias || 0)){
+        toast(`Stock insuficiente de ${prod.nombre} (disponible: ${prod.existencias}).`, true);
+        return;
       }
     }
-    await db.insert("movimientos_caja", {
-      tipo: "Ingreso",
-      concepto: `Venta POS ${numero} (${venta.cliente_nombre})`,
-      monto: total,
-      metodo_pago: venta.metodo_pago
+  }
+  /* Saldo pendiente */
+  if (saldo > 0.004){
+    if (cfg.prevenir_saldo_pendiente){ toast("No se permite cerrar la venta con saldo pendiente. Cobra el total.", true); return; }
+    if (!cliente){ toast("Para dejar un saldo pendiente indica el cliente.", true); return; }
+  }
+
+  $("pos-cobrar").disabled = true;
+  const numero = vxSiguienteNumero();
+  const conProductos = vxVentaTieneProductos(state.cart);
+  const turno = cfg.usar_turnos ? vxTurnoActivo() : null;
+  const venta = await db.insert("ventas", {
+    numero_factura: numero,
+    cliente_nombre: cliente || "Consumidor Final",
+    cliente_identificacion: $("pos-ident").value.trim(),
+    mascota_nombre: $("pos-pet").value || "",
+    items_json: JSON.stringify(state.cart),
+    subtotal, impuesto: tax, total,
+    metodo_pago: $("pos-pago").value,
+    pagado, saldo,
+    estado: saldo > 0.004 ? "Pendiente de pago" : "Pagada",
+    entrega_estado: cfg.confirmacion_entrega && conProductos ? "Pendiente" : "No aplica",
+    turno_id: turno ? String(turno.id) : null,
+    emisor_json: JSON.stringify(vxEmisor())
+  });
+
+  for (const it of state.cart){
+    if (it.type === "producto"){
+      const prod = state.productos.find(p => String(p.id) === String(it.id));
+      if (prod){
+        const stock = Number(prod.existencias || 0) - it.qty;
+        const nuevoStock = cfg.permitir_sobreventa ? stock : Math.max(0, stock);
+        await db.update("productos", prod.id, { existencias: nuevoStock });
+        await db.insert("movimientos_inventario", {
+          producto_id: prod.id, producto_nombre: prod.nombre, tipo: "Salida Venta",
+          cantidad: it.qty, motivo: `Venta ${numero}`
+        });
+      }
+    }
+    if (it.cargoId) await db.update("recibo_items", it.cargoId, { estado: "Facturado", venta_id: String(venta.id ?? "") });
+  }
+  if (pagado > 0){
+    await vxRegistrarMovimiento({
+      tipo: "Ingreso", concepto: `Venta POS ${numero} (${venta.cliente_nombre})`, monto: pagado, metodo_pago: venta.metodo_pago
     });
-    log("Emitió venta POS", "ventas", `${numero} - ${money(total)}`);
-    state.cart = [];
-    await syncAllData();
-    renderSaas();
-    toast(`Venta ${numero} registrada por ${money(total)}`);
-  };
+  }
+  log("Emitió venta POS", "ventas", `${numero} - ${money(total)}`);
+  const copia = { ...venta, creado_en: venta.creado_en || new Date().toISOString() };
+  state.cart = [];
+  state.posDraft = { cliente: "", ident: "", pet: "", pago: "", pagado: "" };
+  await syncAllData();
+  renderSaas();
+  posMostrarComprobante(state.ventas.find(v => String(v.id) === String(venta.id)) || copia);
+}
+
+function posMostrarComprobante(v){
+  const ticket = vxCfg().impresion_ticket;
+  const saldo = Number(v.saldo || 0);
+  openModal({
+    title: "Venta registrada",
+    bodyHTML: `
+      <p style="margin:0 0 6px"><strong>${esc(v.numero_factura)}</strong> · ${esc(v.cliente_nombre)}</p>
+      <p style="margin:0 0 6px;font-size:1.3rem;font-weight:800;color:var(--saas-pri)">${money(v.total)}</p>
+      ${saldo > 0.004 ? `<p style="margin:0;color:#b45309">Saldo pendiente: <strong>${money(saldo)}</strong>. Regístralo como abono en Ventas y Caja.</p>` : `<p style="margin:0;color:#15803d">Pagada por completo.</p>`}
+      ${v.entrega_estado === "Pendiente" ? `<p style="margin:8px 0 0;color:#64748b;font-size:.86rem">La entrega de los productos queda pendiente de confirmación.</p>` : ""}`,
+    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cerrar</button>
+               <button type="button" class="btn pri" onclick="vxImprimirRecibo('${v.id}')"><i data-lucide="printer"></i> Imprimir ${ticket ? "ticket" : "comprobante"}</button>`
+  });
 }

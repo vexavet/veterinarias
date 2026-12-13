@@ -97,6 +97,7 @@ function openRegistrarProcPacienteModal(){
       veterinario: fd.get("veterinario"),
       notas: fd.get("notas")
     });
+    await vxVincularARecibo("procedimientos", { nombre_procedimiento: fd.get("nombre_procedimiento") }, fd.get("mascota_id"));
     closeModal();
     await syncAllData();
     renderSaas();

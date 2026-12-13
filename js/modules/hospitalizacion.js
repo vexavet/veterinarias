@@ -116,6 +116,7 @@ function openKardexModal(hospId, petName){
 }
 async function cambiarEstadoHosp(id, estado){
   await db.update("hospitalizaciones", id, { estado });
+  if (estado === "Alta médica") await vxVincularHospitalizacion(id);
   await syncAllData();
   renderSaas();
   toast(`Estado actualizado a: ${estado}`);

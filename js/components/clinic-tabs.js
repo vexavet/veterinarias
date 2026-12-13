@@ -392,11 +392,7 @@ function renderClinicTabPanelsHTML({ prefix, data, ov, logoUrl, dis = "", includ
 
     <!-- PESTAÑA 5: VENTAS E INVENTARIO -->
     <div data-${prefix}-panel="ventas" ${show("ventas")}>
-      <div class="form-grid">
-        <div class="full"><label>Métodos de Pago Aceptados (separados por coma)</label><input name="metodos_pago" value="${esc(metodosVal)}" ${dis}></div>
-        <div><label>Prefijo de Comprobantes</label><input name="prefijo_factura" value="${esc(prefijoFacVal)}" ${dis}></div>
-        <div><label>Días de Antelación Alerta Vencimiento Stock</label><input type="number" min="1" name="alerta_stock_dias" value="${esc(alertaStockVal)}" ${dis}></div>
-      </div>
+      ${renderVentasTabHTML({ prefix, data, ov, dis, imp: { metodos: metodosVal, prefijo: prefijoFacVal, alertaStock: alertaStockVal } })}
     </div>
 
     <!-- PESTAÑA 6: PREFERENCIAS -->
