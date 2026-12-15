@@ -55,7 +55,7 @@ function viewMascotas(){
               <div class="fila">
                 <button class="btn sm pri" onclick="navTo('historia','${m.id}')">Historia</button>
                 <button class="btn sm" onclick="openMascotaModal('${m.id}')">Editar</button>
-                <a class="btn sm" target="_blank" href="${enlace(m.id)}">Carnet</a>
+                <button class="btn sm" onclick="verCarnetPublico('${m.id}')">Carnet</button>
               </div>
             </td>
           </tr>`).join("")}
@@ -85,7 +85,7 @@ function viewMascotas(){
             <div class="fila" style="margin-top:auto">
               <button class="btn sm pri" style="flex:1" onclick="navTo('historia','${m.id}')">Historia Clínica</button>
               <button class="btn sm" onclick="openMascotaModal('${m.id}')">Editar</button>
-              <a class="btn sm" target="_blank" href="${enlace(m.id)}" title="Carnet Digital Público">Carnet</a>
+              <button class="btn sm" onclick="verCarnetPublico('${m.id}')" title="Carnet Digital Público (vista previa)">Carnet</button>
             </div>
           </div>
         `).join("")}

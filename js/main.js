@@ -1,6 +1,6 @@
 /* ============ RENDER PRINCIPAL E INICIALIZACIÓN ============ */
 function render(){
-  if (publicId && (forzarPublico || !perfil)){
+  if (publicId){
     pintarPublico();
     return;
   }

@@ -176,7 +176,7 @@ function viewHistoriaClinica(){
           ${state.mascotas.map(m => `<option value="${m.id}" ${String(m.id)===String(pid)?"selected":""}>${esc(m.nombre)} (${esc(m.duenio_nombre||"")})</option>`).join("")}
         </select>
         <button class="btn" onclick="openMascotaModal('${pid}')"><i data-lucide="edit-3"></i> Editar Ficha</button>
-        <a class="btn" target="_blank" href="${enlace(pid)}"><i data-lucide="external-link"></i> Carnet Público</a>
+        <button class="btn" onclick="verCarnetPublico('${pid}')"><i data-lucide="eye"></i> Carnet Público</button>
         <button class="btn pri" onclick="openConsultaModal('${pid}')"><i data-lucide="plus"></i> Consulta</button>
       </div>
     </div>

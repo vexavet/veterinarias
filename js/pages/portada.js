@@ -144,15 +144,20 @@ async function pintarPublico(){
       </a>
       <div id="sesion">
         ${nfcPillHTML()}
-        ${perfil
-          ? `<button class="btn pri sm" id="b-av"><i data-lucide="layout-dashboard"></i> Abrir plataforma clínica</button>`
+         ${perfil
+          ? `<button class="btn sm" id="b-copiar"><i data-lucide="link"></i> Copiar enlace</button>
+             <button class="btn pri sm" id="b-volver"><i data-lucide="arrow-left"></i> Volver</button>`
           : `<button class="btn sm" id="b-login"><i data-lucide="log-in"></i> Acceso Clínico</button>`}
+
       </div>
     </header>
+    ${perfil ? `<div class="pub-preview"><i data-lucide="eye"></i> Vista previa del carnet público · así lo ve el propietario</div>` : ""}
     <main id="pub-main"><div class="panel pad" style="max-width:700px;margin:0 auto;text-align:center;color:var(--saas-muted)">Cargando carnet digital…</div></main>
   </div>`;
   if ($("b-login")) $("b-login").onclick = abrirDialogLogin;
-  if ($("b-av")) $("b-av").onclick = () => { forzarPublico = false; render(); };
+  if ($("b-volver")) $("b-volver").onclick = volverDelCarnet;
+  if ($("b-copiar")) $("b-copiar").onclick = copiarEnlaceCarnet;
+
   icons();
 
   const { data, error } = await sb.rpc("mascota_publica", {p_id: publicId});

@@ -586,3 +586,17 @@ dialog form.simple-dlg{padding:24px;display:grid;gap:12px;overflow-y:auto;max-he
 .err{color:var(--err);font-size:.85rem;min-height:1.1em;text-align:left}
 #toast{position:fixed;right:20px;bottom:20px;background:#0f172a;color:#fff;padding:12px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;transform:translateY(8px);max-width:90vw;z-index:9999;font-weight:500;box-shadow:0 10px 25px rgba(0,0,0,.2)}
 #toast.ver{opacity:1;transform:translateY(0)}#toast.error{background:var(--err)}
+
+/* ================= CARNET PÚBLICO: VISTA PREVIA =================
+   Agregar al FINAL de css/landing-login.css */
+
+.pub-preview{display:flex;align-items:center;justify-content:center;gap:8px;
+  max-width:700px;margin:0 auto 16px;padding:9px 14px;border-radius:12px;
+  background:#ccfbf1;border:1px solid #99f6e4;color:#115e59;
+  font:600 .84rem Figtree,sans-serif;text-align:center}
+.pub-preview i,.pub-preview svg{width:16px;height:16px;flex:none}
+
+@media (max-width:560px){
+  header.top #sesion{width:100%}
+  header.top #sesion .btn{flex:1;justify-content:center}
+}
