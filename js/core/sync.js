@@ -59,7 +59,9 @@ async function syncAllData(){
       radio_cobertura_km: Number(activeClin.radio_cobertura_km ?? ov.radio_cobertura_km ?? 5),
       servicios_lista: Array.isArray(ov.servicios_lista) ? ov.servicios_lista : [...DEFAULT_VET_SERVICES],
       servicios_custom: Array.isArray(ov.servicios_custom) ? ov.servicios_custom : [],
-      especies_lista: Array.isArray(ov.especies_lista) ? ov.especies_lista : ["Canino", "Felino"],
+      especies_lista: (Array.isArray(activeClin.especies_lista) && activeClin.especies_lista.length)
+        ? activeClin.especies_lista
+        : (Array.isArray(ov.especies_lista) ? ov.especies_lista : ["Canino", "Felino"]),
       precio_consulta: Number(activeClin.precio_consulta ?? ov.precio_consulta ?? 5),
       atencion_24h: activeClin.atencion_24h ?? ov.atencion_24h ?? false,
       horario: activeClin.horario || ov.horario || "Lun - Sáb: 08:00 - 20:00",

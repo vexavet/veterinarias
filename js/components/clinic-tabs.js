@@ -68,7 +68,9 @@ function renderClinicTabPanelsHTML({ prefix, data, ov, logoUrl, dis = "", includ
   const customServices = Array.isArray(ov?.servicios_custom) ? ov.servicios_custom : [];
   const allServiceChoices = Array.from(new Set([...DEFAULT_VET_SERVICES, ...customServices, ...activeServices]));
 
-  const activeSpecies = Array.isArray(ov?.especies_lista) ? ov.especies_lista : ["Canino", "Felino"];
+  const activeSpecies = (Array.isArray(data?.especies_lista) && data.especies_lista.length)
+    ? data.especies_lista
+    : (Array.isArray(ov?.especies_lista) ? ov.especies_lista : ["Canino", "Felino"]);
   const allSpeciesChoices = Array.from(new Set([...DEFAULT_VET_SPECIES, ...activeSpecies]));
 
   const precioConsultaVal = data?.precio_consulta ?? ov?.precio_consulta ?? 5;

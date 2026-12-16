@@ -62,7 +62,7 @@ function viewHistoriaClinica(){
         <thead><tr><th>Fecha</th><th>Motivo / Anamnesis</th><th>Signos Vitales</th><th>Diagnóstico</th><th>Tratamiento / Receta</th></tr></thead>
         <tbody>
           ${cons.map(c => `<tr>
-            <td><strong>${fecha(c.fecha)}</strong><div style="font-size:.75rem;color:#64748b">${esc(c.veterinario||"")}</div></td>
+            <td><strong>${fecha(c.fecha)}${c.hora ? " · " + esc(c.hora) : ""}</strong><div style="font-size:.75rem;color:#64748b">${esc(c.veterinario||"")}</div></td>
             <td><strong>${esc(c.motivo)}</strong><div style="font-size:.78rem;color:#64748b">${esc(c.anamnesis||"")}</div></td>
             <td style="font-size:.8rem">${c.peso_kg?`Peso: ${c.peso_kg}kg<br>`:""}${c.temperatura?`Temp: ${c.temperatura}°C<br>`:""}${c.frecuencia_cardiaca?`FC: ${c.frecuencia_cardiaca}lpm`:""}</td>
             <td>${esc(c.diagnostico || "—")}</td>
@@ -221,6 +221,8 @@ function viewHistoriaClinica(){
 }
 
 /* Modales Clínicos */
+/*
+POR CONFIRMAR ESTA ELIMINACION
 function openConsultaModal(petId = null){
   const pid = petId || state.selectedPetId || state.mascotas[0]?.id;
   openModal({
@@ -260,7 +262,7 @@ function openConsultaModal(petId = null){
     toast("Consulta médica guardada.");
   };
 }
-
+*/
 function openVacunaModal(pid){
   openModal({
     title: "Registrar Vacuna",

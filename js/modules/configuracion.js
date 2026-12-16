@@ -214,6 +214,7 @@ function viewConfiguracion(){
       logo_url: cfgClinicLogoDraft || null,
       sedes: (fd.get("sedes") || "").trim(),
       config_agenda: ag.config,
+      especies_lista: locSrv.especies_lista,
       perfil_fiscal: fis.data,
       config_ventas: vx.config,
       logo_url: cfgClinicLogoDraft || null

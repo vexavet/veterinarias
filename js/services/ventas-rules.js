@@ -412,7 +412,11 @@ function vxResolverItem(form, reg){
   switch (form){
     case "consultas":
       desc = `Consulta: ${reg.motivo || "médica"}`;
-      hit = proc("", /consulta/); break;
+      hit = proc("", /consulta/);
+      /* Sin servicio de consulta en el catálogo: se usa el "Precio de consulta" de la configuración */
+      if (!hit && Number(state.config?.precio_consulta) > 0)
+        hit = { tipo: "servicio", ref_id: "", precio: Number(state.config.precio_consulta) };
+      break;
     case "vacunaciones":
       desc = `Vacuna: ${reg.vacuna || ""}`;
       hit = prod(reg.vacuna) || proc(reg.vacuna, /vacun|preventiv/); break;
@@ -449,10 +453,10 @@ function vxResolverItem(form, reg){
   };
 }
 
-async function vxVincularARecibo(form, reg, mascotaId, sufijo = ""){
+async function vxVincularARecibo(form, reg, mascotaId, sufijo = "", forzar = false){
   try {
     const cfg = vxCfg();
-    if (!cfg.ventas_habilitadas || !cfg.formularios_vinculados?.[form]) return;
+    if (!cfg.ventas_habilitadas || (!forzar && !cfg.formularios_vinculados?.[form])) return;
     const m = (state.mascotas || []).find(x => String(x.id) === String(mascotaId));
     if (!m) return;
     const it = vxResolverItem(form, reg || {});

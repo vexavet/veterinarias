@@ -242,3 +242,123 @@ button.um-item:hover,button.um-item:focus-visible{background:#f1f5f9;outline:non
 .vx-turno-res div{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed #e2e8f0}
 .vx-turno-res .tot{font-size:1rem;border-bottom:2px solid #cbd5e1;padding:8px 0}
 .vx-turno-res span{color:#64748b}
+
+/* ================= REGISTRAR CONSULTA MÉDICA =================
+   Agregar al FINAL de css/workspace.css */
+
+.cq-title{display:inline-flex;align-items:center;gap:10px;font-size:1.15rem}
+.cq-title svg,.cq-title i{width:24px;height:24px;color:var(--saas-pri)}
+.cq-sub{margin:-4px 0 14px;font-size:.88rem;color:var(--saas-muted)}
+
+/* Pestañas */
+.cq-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;margin-bottom:14px;
+  background:#f1f5f9;border:1px solid var(--saas-border);border-radius:14px}
+.cq-tab{display:grid;gap:2px;justify-items:center;padding:12px 10px;border:0;border-radius:10px;
+  background:transparent;color:var(--saas-ink);cursor:pointer;font-family:Figtree,sans-serif;
+  transition:background .15s,color .15s,box-shadow .15s}
+.cq-tab strong{display:inline-flex;align-items:center;gap:8px;font-size:.95rem}
+.cq-tab strong svg,.cq-tab strong i{width:17px;height:17px}
+.cq-tab small{font-size:.76rem;color:var(--saas-muted)}
+.cq-tab:hover{background:#e8eef5}
+.cq-tab[aria-selected="true"]{background:var(--saas-pri);color:#fff;box-shadow:0 4px 12px -4px rgba(13,148,136,.55)}
+.cq-tab[aria-selected="true"] small{color:rgba(255,255,255,.88)}
+.cq-tab:focus-visible{outline:2px solid var(--saas-pri);outline-offset:2px}
+
+.cq-aviso{display:flex;align-items:center;gap:10px;margin-bottom:14px;padding:10px 14px;border-radius:12px;
+  background:#ecfeff;border:1px solid #a5f3fc;color:#155e75;font-size:.84rem}
+.cq-aviso svg,.cq-aviso i{width:17px;height:17px;flex:none}
+.cq-aviso[hidden]{display:none}
+
+/* Columnas */
+.cq-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.cq-panel{border:1px solid var(--saas-border);border-radius:14px;padding:16px;background:#fff;min-width:0}
+.cq-panel h4{margin:0 0 12px;font:700 1rem "Bricolage Grotesque",Figtree,sans-serif;color:var(--saas-ink)}
+.cq-panel label{display:block;margin:0 0 4px;font-size:.8rem;font-weight:600;color:#475569}
+.cq-panel label b{color:#dc2626}
+.cq-g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cq-g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cq-panel .cq-mt{margin-top:12px}
+.cq-mini{display:block;margin-bottom:3px;font-size:.76rem;color:#64748b}
+.cq-help{margin-top:4px;font-size:.76rem;color:#0f766e;min-height:1em}
+.cq-help.err{color:#b91c1c}
+
+/* Sexo */
+.cq-seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--saas-border);border-radius:10px;overflow:hidden;background:#f8fafc}
+.cq-seg button{min-height:40px;border:0;background:transparent;cursor:pointer;font:600 .86rem Figtree,sans-serif;color:#475569}
+.cq-seg button[aria-pressed="true"]{background:var(--saas-pri);color:#fff}
+
+/* Buscador de paciente */
+.cq-search{position:relative}
+.cq-results{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:40;max-height:240px;overflow-y:auto;
+  background:#fff;border:1px solid var(--saas-border);border-radius:12px;box-shadow:0 12px 28px -10px rgba(15,23,42,.3)}
+.cq-results[hidden]{display:none}
+.cq-res{display:grid;gap:1px;width:100%;padding:9px 12px;border:0;background:transparent;text-align:left;cursor:pointer;
+  font-family:Figtree,sans-serif;color:var(--saas-ink)}
+.cq-res span{font-size:.78rem;color:#64748b}
+.cq-res:hover,.cq-res.on{background:#f1f5f9}
+.cq-sin{padding:12px;font-size:.84rem;color:#64748b}
+
+/* Tarjeta del paciente elegido */
+.cq-card{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid #99f6e4;border-radius:12px;background:#f0fdfa}
+.cq-card[hidden]{display:none}
+.cq-card-ava{width:46px;height:46px;border-radius:12px;flex:none;display:grid;place-items:center;
+  background:#ccfbf1;color:#0f766e;font:700 1.2rem "Bricolage Grotesque",sans-serif}
+.cq-card-info{display:grid;gap:2px;min-width:0;flex:1;font-size:.82rem;color:#475569}
+.cq-card-info strong{font-size:1rem;color:var(--saas-ink)}
+.cq-alerta{color:#b45309;font-weight:600}
+
+/* Veterinario: lista con buscador */
+.cq-combo{position:relative}
+.cq-combo-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:40px;padding:8px 12px;
+  border:1px solid var(--saas-border);border-radius:10px;background:#fff;cursor:pointer;
+  font:500 .9rem Figtree,sans-serif;color:var(--saas-ink);text-align:left}
+.cq-combo-btn:focus-visible{outline:2px solid var(--saas-pri);outline-offset:1px}
+.cq-combo-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cq-caret{width:8px;height:8px;border-right:2px solid #64748b;border-bottom:2px solid #64748b;
+  transform:rotate(45deg) translateY(-2px);flex:none;transition:transform .15s}
+.cq-combo-btn[aria-expanded="true"] .cq-caret{transform:rotate(225deg) translate(-2px,0)}
+.cq-combo-pop{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:50;background:#fff;
+  border:1px solid var(--saas-border);border-radius:12px;box-shadow:0 12px 28px -10px rgba(15,23,42,.3);overflow:hidden}
+.cq-combo-pop[hidden]{display:none}
+.cq-combo-q{width:calc(100% - 16px);margin:8px;min-height:36px}
+.cq-combo-pop ul{list-style:none;margin:0;padding:0 6px 6px;max-height:200px;overflow-y:auto}
+.cq-combo-pop li{padding:9px 10px;border-radius:8px;cursor:pointer;font-size:.88rem}
+.cq-combo-pop li small{color:#64748b}
+.cq-combo-pop li:hover,.cq-combo-pop li.on{background:#f1f5f9}
+.cq-combo-vacio{padding:8px 14px 14px;font-size:.84rem;color:#64748b}
+
+/* Campos plegables (+) */
+.cq-fold{margin-top:10px;border-top:1px solid #eef2f7}
+.cq-fold-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0}
+.cq-fold-head span{font-size:.86rem;font-weight:600;color:#475569}
+.cq-fold-head em{font-style:normal;font-weight:500;color:#94a3b8;font-size:.78rem}
+.cq-plus{position:relative;width:30px;height:30px;flex:none;border:1px solid var(--saas-border);border-radius:8px;
+  background:#fff;cursor:pointer;transition:background .12s,border-color .12s}
+.cq-plus:hover{background:#f1f5f9;border-color:#94a3b8}
+.cq-plus:focus-visible{outline:2px solid var(--saas-pri);outline-offset:2px}
+.cq-plus::before,.cq-plus::after{content:"";position:absolute;left:50%;top:50%;background:var(--saas-pri);border-radius:2px;
+  transform:translate(-50%,-50%);transition:transform .15s,opacity .15s}
+.cq-plus::before{width:12px;height:2px}
+.cq-plus::after{width:2px;height:12px}
+.cq-plus[aria-expanded="true"]::after{transform:translate(-50%,-50%) scaleY(0);opacity:0}
+.cq-fold-body{padding-bottom:10px}
+.cq-fold-body[hidden]{display:none}
+.cq-fold-body textarea{width:100%;min-height:78px;resize:vertical}
+
+/* Pie */
+.cq-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;flex-wrap:wrap}
+.cq-checks{display:grid;gap:6px}
+.cq-checks label{display:flex;align-items:center;gap:8px;margin:0;font-size:.84rem;color:var(--saas-ink);cursor:pointer}
+.cq-checks label.off{color:#94a3b8;cursor:not-allowed}
+.cq-checks input{width:16px;height:16px;accent-color:var(--saas-pri)}
+.cq-btns{display:flex;gap:8px;margin-left:auto}
+
+@media (max-width:820px){
+  .cq-cols{grid-template-columns:1fr}
+  .cq-tab small{display:none}
+}
+@media (max-width:520px){
+  .cq-g2{grid-template-columns:1fr}
+  .cq-btns{width:100%}
+  .cq-btns .btn{flex:1;justify-content:center}
+}
