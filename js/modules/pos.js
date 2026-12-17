@@ -77,7 +77,7 @@ function posCargarCliente(indice){
     if (state.cart.some(x => x.key === key)) return;
     state.cart.push({
       key, type: c.tipo || "servicio", id: c.ref_id || "", name: c.descripcion,
-      price: Number(c.precio || 0), qty: Number(c.cantidad || 1), cargoId: c.id
+      price: vxPrecioCargo(c), qty: Number(c.cantidad || 1), cargoId: c.id
     });
   });
   const pet = g.items.find(c => c.mascota_nombre)?.mascota_nombre || "";
@@ -136,7 +136,7 @@ function viewPOS(){
                   <strong>${esc(g.propietario)}</strong>
                   <small>${g.items.map(c => esc(c.descripcion)).join(" · ")}</small>
                 </div>
-                <button type="button" class="btn sm pri" onclick="posCargarCliente(${i})">Cargar al ticket · ${money(g.items.reduce((s, c) => s + Number(c.precio) * Number(c.cantidad), 0))}</button>
+                <button type="button" class="btn sm pri" onclick="posCargarCliente(${i})">Cargar al ticket · ${money(g.items.reduce((s, c) => s + vxPrecioCargo(c) * Number(c.cantidad), 0))}</button>
               </div>`).join("")}
           </div>` : ""}
 
@@ -277,6 +277,20 @@ function viewPOS(){
   $("pos-cobrar").onclick = posProcesarCobro;
 }
 
+/* Guarda la venta. La tabla puede exigir "numero_venta": se envía con el mismo número del comprobante
+   (si esa columna no existe, db.insert la omite sola; si es numérica, se reintenta con el secuencial) */
+async function posInsertarVenta(datos, numero){
+  try {
+    return await db.insert("ventas", { ...datos, numero_venta: numero });
+  } catch (e){
+    if (e?.code === "22P02" || /invalid input syntax/i.test(e?.message || "")){
+      const secuencial = parseInt(numero.slice(numero.lastIndexOf("-") + 1), 10);
+      return await db.insert("ventas", { ...datos, numero_venta: secuencial });
+    }
+    throw e;
+  }
+}
+
 async function posProcesarCobro(){
   if (!state.cart.length) return;
   const cfg = vxCfg();
@@ -309,52 +323,71 @@ async function posProcesarCobro(){
     if (!cliente){ toast("Para dejar un saldo pendiente indica el cliente.", true); return; }
   }
 
-  $("pos-cobrar").disabled = true;
+  const btn = $("pos-cobrar");
+  btn.disabled = true;
+
+  /* 1) La venta: si falla, no se toca nada más y el botón vuelve a quedar activo */
   const numero = vxSiguienteNumero();
   const conProductos = vxVentaTieneProductos(state.cart);
   const turno = cfg.usar_turnos ? vxTurnoActivo() : null;
-  const venta = await db.insert("ventas", {
-    numero_factura: numero,
-    cliente_nombre: cliente || "Consumidor Final",
-    cliente_identificacion: $("pos-ident").value.trim(),
-    mascota_nombre: $("pos-pet").value || "",
-    items_json: JSON.stringify(state.cart),
-    subtotal, impuesto: tax, total,
-    metodo_pago: $("pos-pago").value,
-    pagado, saldo,
-    estado: saldo > 0.004 ? "Pendiente de pago" : "Pagada",
-    entrega_estado: cfg.confirmacion_entrega && conProductos ? "Pendiente" : "No aplica",
-    turno_id: turno ? String(turno.id) : null,
-    emisor_json: JSON.stringify(vxEmisor())
-  });
+  let venta;
+  try {
+    venta = await posInsertarVenta({
+      numero_factura: numero,
+      cliente_nombre: cliente || "Consumidor Final",
+      cliente_identificacion: $("pos-ident").value.trim(),
+      mascota_nombre: $("pos-pet").value || "",
+      items_json: JSON.stringify(state.cart),
+      subtotal, impuesto: tax, total,
+      metodo_pago: $("pos-pago").value,
+      pagado, saldo,
+      estado: saldo > 0.004 ? "Pendiente de pago" : "Pagada",
+      entrega_estado: cfg.confirmacion_entrega && conProductos ? "Pendiente" : "No aplica",
+      turno_id: turno ? String(turno.id) : null,
+      emisor_json: JSON.stringify(vxEmisor())
+    }, numero);
+  } catch (e){
+    console.error("[POS] No se pudo guardar la venta:", e);
+    toast(`No se pudo registrar la venta: ${vxErrorLegible(e)}`, true);
+    btn.disabled = false;
+    return;
+  }
+
+  /* 2) Lo que sigue (stock, cargos, caja): si algo falla, la venta ya existe y se avisa */
+  const fallas = [];
+  const paso = async (nombre, fn) => { try { await fn(); } catch (e){ console.error(`[POS] ${nombre}:`, e); fallas.push(`${nombre}: ${vxErrorLegible(e)}`); } };
 
   for (const it of state.cart){
     if (it.type === "producto"){
       const prod = state.productos.find(p => String(p.id) === String(it.id));
       if (prod){
-        const stock = Number(prod.existencias || 0) - it.qty;
-        const nuevoStock = cfg.permitir_sobreventa ? stock : Math.max(0, stock);
-        await db.update("productos", prod.id, { existencias: nuevoStock });
-        await db.insert("movimientos_inventario", {
-          producto_id: prod.id, producto_nombre: prod.nombre, tipo: "Salida Venta",
-          cantidad: it.qty, motivo: `Venta ${numero}`
+        await paso(`descontar el stock de ${prod.nombre}`, async () => {
+          const stock = Number(prod.existencias || 0) - it.qty;
+          await db.update("productos", prod.id, { existencias: cfg.permitir_sobreventa ? stock : Math.max(0, stock) });
+          await db.insert("movimientos_inventario", {
+            producto_id: prod.id, producto_nombre: prod.nombre, tipo: "Salida Venta",
+            cantidad: it.qty, motivo: `Venta ${numero}`
+          });
         });
       }
     }
-    if (it.cargoId) await db.update("recibo_items", it.cargoId, { estado: "Facturado", venta_id: String(venta.id ?? "") });
+    if (it.cargoId) await paso("marcar el cargo como facturado", () =>
+      db.update("recibo_items", it.cargoId, { estado: "Facturado", venta_id: String(venta?.id ?? "") }));
   }
   if (pagado > 0){
-    await vxRegistrarMovimiento({
+    await paso("registrar el ingreso en caja", () => vxRegistrarMovimiento({
       tipo: "Ingreso", concepto: `Venta POS ${numero} (${venta.cliente_nombre})`, monto: pagado, metodo_pago: venta.metodo_pago
-    });
+    }));
   }
   log("Emitió venta POS", "ventas", `${numero} - ${money(total)}`);
+
   const copia = { ...venta, creado_en: venta.creado_en || new Date().toISOString() };
   state.cart = [];
   state.posDraft = { cliente: "", ident: "", pet: "", pago: "", pagado: "" };
-  await syncAllData();
+  await vxEjecutar("actualizar los datos", () => syncAllData());
   renderSaas();
   posMostrarComprobante(state.ventas.find(v => String(v.id) === String(venta.id)) || copia);
+  if (fallas.length) toast(`La venta ${numero} se guardó, pero hubo problemas: ${fallas.join(" | ")}`, true);
 }
 
 function posMostrarComprobante(v){
@@ -363,7 +396,7 @@ function posMostrarComprobante(v){
   openModal({
     title: "Venta registrada",
     bodyHTML: `
-      <p style="margin:0 0 6px"><strong>${esc(v.numero_factura)}</strong> · ${esc(v.cliente_nombre)}</p>
+      <p style="margin:0 0 6px"><strong>${esc(vxNumeroDe(v))}</strong> · ${esc(v.cliente_nombre)}</p>
       <p style="margin:0 0 6px;font-size:1.3rem;font-weight:800;color:var(--saas-pri)">${money(v.total)}</p>
       ${saldo > 0.004 ? `<p style="margin:0;color:#b45309">Saldo pendiente: <strong>${money(saldo)}</strong>. Regístralo como abono en Ventas y Caja.</p>` : `<p style="margin:0;color:#15803d">Pagada por completo.</p>`}
       ${v.entrega_estado === "Pendiente" ? `<p style="margin:8px 0 0;color:#64748b;font-size:.86rem">La entrega de los productos queda pendiente de confirmación.</p>` : ""}`,

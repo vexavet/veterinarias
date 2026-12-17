@@ -67,7 +67,7 @@ function viewFacturacion(){
               let items = []; try { items = JSON.parse(v.items_json || "[]"); } catch {}
               const pendiente = v.entrega_estado === "Pendiente";
               return `<tr>
-              <td style="white-space:nowrap"><strong>${esc(v.numero_factura)}</strong></td>
+              <td style="white-space:nowrap"><strong>${esc(vxNumeroDe(v))}</strong></td>
               <td style="white-space:nowrap">${fechaHora(v.creado_en)}</td>
               <td>${esc(v.cliente_nombre)} ${v.mascota_nombre ? `<span style="color:#64748b">(${esc(v.mascota_nombre)})</span>` : ""}</td>
               <td><span class="badge b-gray">${esc(v.metodo_pago)}</span></td>
@@ -141,8 +141,7 @@ function openCajaModal(tipo){
     `,
     footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-caja" class="btn pri">Guardar</button>`
   });
-  $("f-caja").onsubmit = async e => {
-    e.preventDefault();
+  $("f-caja").onsubmit = vxSub("registrar el movimiento de caja", async e => {
     const fd = new FormData(e.target);
     const monto = Number(fd.get("monto") || 0);
     if (monto <= 0){ toast("El monto debe ser mayor a 0.", true); return; }
@@ -151,5 +150,5 @@ function openCajaModal(tipo){
     await syncAllData();
     renderSaas();
     toast("Movimiento de caja registrado.");
-  };
+  });
 }

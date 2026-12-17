@@ -19,6 +19,30 @@ state.cargos = state.cargos || [];
 const vxNorm = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const vxRound = n => Math.round((Number(n) || 0) * 100) / 100;
 
+/* Traduce un error de Supabase a un mensaje entendible */
+function vxErrorLegible(e){
+  const msg = String(e?.message || e?.details || e || "Error desconocido");
+  const code = e?.code;
+  const col = (msg.match(/column "([^"]+)"/) || [])[1];
+  const tabla = (msg.match(/relation "([^"]+)"/) || msg.match(/table "([^"]+)"/) || [])[1];
+  if (code === "23502") return `falta un dato obligatorio${col ? ` («${col}»${tabla ? ` de la tabla ${tabla}` : ""})` : ""}.`;
+  if (code === "23505") return "ya existe un registro con ese número o valor único.";
+  if (code === "42501" || /row-level security/i.test(msg)) return `Supabase no permite esta operación${tabla ? ` en ${tabla}` : ""} (revisa las políticas de seguridad).`;
+  if (code === "22P02") return `un valor tiene un formato no válido (${msg}).`;
+  return msg;
+}
+/* Ejecuta una acción asíncrona; si falla, avisa con el motivo en lugar de quedarse en silencio */
+async function vxEjecutar(accion, fn){
+  try { return await fn(); }
+  catch (e){
+    console.error(`[ventas] ${accion}:`, e);
+    toast(`No se pudo ${accion}: ${vxErrorLegible(e)}`, true);
+    return undefined;
+  }
+}
+/* Convierte un manejador de formulario en uno que captura errores */
+const vxSub = (accion, fn) => async e => { e.preventDefault(); await vxEjecutar(accion, () => fn(e)); };
+
 /* ---------- Configuración vigente ---------- */
 const vxCfg = () => state.config?.vx || normalizeVentasConfig({});
 const vxVentasActivas = () => vxCfg().ventas_habilitadas;
@@ -65,13 +89,26 @@ function vxVistaBloqueada(){
 function vxIrA(route){ try { closeModal(); } catch {} navTo(route); }
 
 /* ---------- Numeración de comprobantes ---------- */
+/* Número de comprobante de una venta. Si la tabla solo guarda "numero_venta", se usa ese valor */
+function vxNumeroDe(v){
+  if (v?.numero_factura) return String(v.numero_factura);
+  const nv = v?.numero_venta;
+  if (nv === null || nv === undefined || nv === "") return "";
+  if (typeof nv === "number" || /^\d+$/.test(String(nv))){
+    const cfg = vxCfg();
+    return `${state.config?.prefijo_factura ?? "FAC-"}${cfg.establecimiento}-${cfg.punto_emision}-${String(nv).padStart(9, "0")}`;
+  }
+  return String(nv);
+}
+
+
 function vxSiguienteNumero(){
   const cfg = vxCfg();
   const pref = state.config?.prefijo_factura ?? "FAC-";
   const base = `${pref}${cfg.establecimiento}-${cfg.punto_emision}-`;
   let max = cfg.secuencial_inicial - 1;
   (state.ventas || []).forEach(v => {
-    const n = String(v.numero_factura || "");
+    const n = vxNumeroDe(v);
     if (n.startsWith(base)){
       const s = parseInt(n.slice(base.length), 10);
       if (s > max) max = s;
@@ -82,26 +119,45 @@ function vxSiguienteNumero(){
 
 /* ---------- Datos del emisor (Perfil fiscal) ---------- */
 function vxEmisor(){
-  const id = activeClinicaId();
-  const clin = (state.clinicas || []).find(c => String(c.id) === String(id)) || {};
-  const f = fiscalFuente(clin, getClinicOverride(id));
-  return {
-    razon: f.razon_social || state.config?.nombre_clinica || "Clínica veterinaria",
-    identificacion: f.identificacion || state.config?.nit_ruc || "",
-    tipo: f.tipo_persona || "",
-    telefono: f.telefono || "",
-    email: f.email || "",
-    direccion: f.direccion || "",
-    ciudad: f.ciudad || ""
+  const c = state.config || {};
+  const base = {
+    razon: c.nombre_clinica || "Clínica veterinaria", identificacion: c.nit_ruc || "",
+    tipo: "", telefono: "", email: "", direccion: "", ciudad: ""
   };
+  try {
+    const id = activeClinicaId();
+    const clin = (state.clinicas || []).find(x => String(x.id) === String(id)) || {};
+    const f = fiscalFuente(clin, getClinicOverride(id));
+    return {
+      razon: f.razon_social || base.razon,
+      identificacion: f.identificacion || base.identificacion,
+      tipo: f.tipo_persona || "", telefono: f.telefono || "", email: f.email || "",
+      direccion: f.direccion || "", ciudad: f.ciudad || ""
+    };
+  } catch (e){
+    console.warn("vxEmisor: se usan los datos de Información general", e);   // el cobro nunca debe fallar por esto
+    return base;
+  }
 }
+
+function vxParseJSON(raw, fallback){
+  if (raw == null || raw === "") return fallback;
+  if (typeof raw === "object") return raw;
+  try { return JSON.parse(raw); } catch { return fallback; }
+}
+function vxItemsVenta(v){
+  const raw = vxParseJSON(v?.items ?? v?.items_json, []);
+  return Array.isArray(raw) ? raw : [];
+}
+const vxEstadoVenta = v => v?.estado_pago || v?.estado || "Pagada";
 
 /* ---------- Impresión del comprobante ---------- */
 function vxReciboHTML(v, { ticket = true } = {}){
-  let emisor;
-  try { emisor = v.emisor_json ? JSON.parse(v.emisor_json) : vxEmisor(); } catch { emisor = vxEmisor(); }
-  let items = [];
-  try { items = JSON.parse(v.items_json || "[]"); } catch {}
+  const emisorRaw = vxParseJSON(v.emisor_json, null);
+  const emisor = (emisorRaw && typeof emisorRaw === "object" && !Array.isArray(emisorRaw))
+    ? emisorRaw
+    : vxEmisor();
+  const items = vxItemsVenta(v);
   const cfg = vxCfg();
   const total = Number(v.total || 0), pagado = Number(v.pagado ?? total), saldo = Number(v.saldo ?? 0);
   const impNombre = state.config?.impuesto_nombre || "IVA";
@@ -121,7 +177,7 @@ function vxReciboHTML(v, { ticket = true } = {}){
     ? `<tr><td colspan="3">${esc(it.name)}</td></tr><tr><td>${it.qty} x ${money(it.price)}</td><td></td><td class="r">${money(it.price * it.qty)}</td></tr>`
     : `<tr><td>${esc(it.name)}</td><td class="r">${it.qty}</td><td class="r">${money(it.price)}</td><td class="r">${money(it.price * it.qty)}</td></tr>`).join("");
 
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(v.numero_factura)}</title><style>${css}</style></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(vxNumeroDe(v))}</title><style>${css}</style></head><body>
     <div class="c">
       <h1>${esc(emisor.razon)}</h1>
       ${emisor.identificacion ? `<div>${idTxt}: ${esc(emisor.identificacion)}</div>` : ""}
@@ -132,7 +188,7 @@ function vxReciboHTML(v, { ticket = true } = {}){
     </div>
     <hr>
     <div><strong>COMPROBANTE DE VENTA</strong></div>
-    <div>Nº: ${esc(v.numero_factura)}</div>
+    <div>Nº: ${esc(vxNumeroDe(v))}</div>
     <div>Fecha: ${esc(fechaHora(v.creado_en || new Date().toISOString()))}</div>
     <div>Cliente: ${esc(v.cliente_nombre || "Consumidor Final")}</div>
     ${v.cliente_identificacion ? `<div>Identificación: ${esc(v.cliente_identificacion)}</div>` : ""}
@@ -231,8 +287,7 @@ function openTurnoModal(){
     footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button>
                <button type="submit" form="f-turno" class="btn pri">Abrir turno</button>`
   });
-  $("f-turno").onsubmit = async e => {
-    e.preventDefault();
+  $("f-turno").onsubmit = vxSub("abrir el turno", async e => {
     const fd = new FormData(e.target);
     await db.insert("turnos_caja", {
       usuario_id: String(perfil.id), usuario_nombre: perfil.nombre, estado: "Abierto",
@@ -244,7 +299,7 @@ function openTurnoModal(){
     await syncAllData();
     renderSaas();
     toast("Turno abierto.");
-  };
+  });
 }
 
 function openCerrarTurnoModal(id){
@@ -279,8 +334,7 @@ function openCerrarTurnoModal(id){
       `Diferencia: <strong style="color:${d < 0 ? "#b91c1c" : "#b45309"}">${d > 0 ? "+" : ""}${money(d)}</strong> (${d < 0 ? "faltante" : "sobrante"})`;
   };
   $("cierre-contado").oninput = pintarDif;
-  $("f-cierre").onsubmit = async e => {
-    e.preventDefault();
+  $("f-cierre").onsubmit = vxSub("cerrar el turno", async e => {
     const fd = new FormData(e.target);
     const contado = vxRound(fd.get("monto_contado"));
     await db.update("turnos_caja", t.id, {
@@ -293,7 +347,7 @@ function openCerrarTurnoModal(id){
     await syncAllData();
     renderSaas();
     toast("Turno cerrado.");
-  };
+  });
 }
 
 /* ---------- Abonos a ventas con saldo pendiente ---------- */
@@ -303,7 +357,7 @@ function openAbonoModal(ventaId){
   if (!vxPuedeOperarCaja()) return;
   const saldo = vxRound(v.saldo ?? Math.max(0, Number(v.total) - Number(v.pagado ?? v.total)));
   openModal({
-    title: `Registrar abono · ${v.numero_factura}`,
+    title: `Registrar abono · ${vxNumeroDe(v)}`,
     bodyHTML: `
       <p style="margin:0 0 12px">Cliente: <strong>${esc(v.cliente_nombre)}</strong> · Saldo pendiente: <strong>${money(saldo)}</strong></p>
       <form id="f-abono" class="form-grid">
@@ -314,23 +368,23 @@ function openAbonoModal(ventaId){
     footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button>
                <button type="submit" form="f-abono" class="btn pri">Registrar abono</button>`
   });
-  $("f-abono").onsubmit = async e => {
-    e.preventDefault();
+  $("f-abono").onsubmit = vxSub("registrar el abono", async e => {
     const fd = new FormData(e.target);
     const monto = vxRound(fd.get("monto"));
     if (monto <= 0 || monto > saldo + 0.004){ toast(`El abono debe ser mayor a 0 y no superar ${money(saldo)}.`, true); return; }
     const pagado = vxRound(Number(v.pagado ?? 0) + monto);
     const nuevoSaldo = vxRound(Number(v.total) - pagado);
+    const estadoNuevo = nuevoSaldo <= 0.004 ? "Pagada" : "Pendiente de pago";
     await db.update("ventas", v.id, {
-      pagado, saldo: Math.max(0, nuevoSaldo), estado: nuevoSaldo <= 0.004 ? "Pagada" : "Pendiente de pago"
+      pagado, saldo: Math.max(0, nuevoSaldo), estado_pago: estadoNuevo, estado: estadoNuevo
     });
-    await vxRegistrarMovimiento({ tipo: "Ingreso", concepto: `Abono ${v.numero_factura} (${v.cliente_nombre})`, monto, metodo_pago: fd.get("metodo_pago") });
-    log("Registró abono", "ventas", `${v.numero_factura} - ${money(monto)}`);
+    await vxRegistrarMovimiento({ tipo: "Ingreso", concepto: `Abono ${vxNumeroDe(v)} (${v.cliente_nombre})`, monto, metodo_pago: fd.get("metodo_pago") });
+    log("Registró abono", "ventas", `${vxNumeroDe(v)} - ${money(monto)}`);
     closeModal();
     await syncAllData();
     renderSaas();
     toast(nuevoSaldo <= 0.004 ? "Venta saldada por completo." : `Abono registrado. Saldo: ${money(nuevoSaldo)}`);
-  };
+  });
 }
 const vxMetodosPago = () =>
   (state.config?.metodos_pago || "Efectivo,Tarjeta,Transferencia").split(",").map(m => m.trim()).filter(Boolean);
@@ -340,23 +394,25 @@ function vxVentaTieneProductos(items){ return (items || []).some(i => i.type ===
 
 async function vxConfirmarEntrega(ventaId){
   if (!vxUsuarioAutorizadoCaja()){ toast("No estás autorizado para confirmar entregas.", true); return; }
-  await db.update("ventas", ventaId, { entrega_estado: "Entregada" });
-  log("Confirmó entrega", "ventas", String(ventaId));
-  await syncAllData();
-  renderSaas();
-  toast("Entrega confirmada.");
+  await vxEjecutar("confirmar la entrega", async () => {
+    await db.update("ventas", ventaId, { entrega_estado: "Entregada" });
+    log("Confirmó entrega", "ventas", String(ventaId));
+    await syncAllData();
+    renderSaas();
+    toast("Entrega confirmada.");
+  });
 }
 
 async function vxDevolverVenta(ventaId){
   const v = (state.ventas || []).find(x => String(x.id) === String(ventaId));
-  if (!v || v.estado === "Devuelta") return;
+  if (!v || vxEstadoVenta(v) === "Devuelta") return;
   if (!vxUsuarioAutorizadoCaja()){ toast("No estás autorizado para registrar devoluciones.", true); return; }
   const pagado = Number(v.pagado ?? v.total ?? 0);
   if (pagado > 0 && !vxPuedeOperarCaja()) return;
-  if (!confirm(`¿Registrar la devolución de ${v.numero_factura}? Se restituirá el stock${pagado > 0 ? ` y se registrará un egreso de ${money(pagado)}` : ""}.`)) return;
+  if (!confirm(`¿Registrar la devolución de ${vxNumeroDe(v)}? Se restituirá el stock${pagado > 0 ? ` y se registrará un egreso de ${money(pagado)}` : ""}.`)) return;
 
-  let items = [];
-  try { items = JSON.parse(v.items_json || "[]"); } catch {}
+  await vxEjecutar("registrar la devolución", async () => {
+  const items = vxItemsVenta(v);
   for (const it of items){
     if (it.type !== "producto") continue;
     const prod = (state.productos || []).find(p => String(p.id) === String(it.id));
@@ -364,17 +420,18 @@ async function vxDevolverVenta(ventaId){
     await db.update("productos", prod.id, { existencias: Number(prod.existencias || 0) + Number(it.qty || 0) });
     await db.insert("movimientos_inventario", {
       producto_id: prod.id, producto_nombre: prod.nombre, tipo: "Entrada Devolución",
-      cantidad: it.qty, motivo: `Devolución ${v.numero_factura}`
+      cantidad: it.qty, motivo: `Devolución ${vxNumeroDe(v)}`
     });
   }
   if (pagado > 0){
-    await vxRegistrarMovimiento({ tipo: "Egreso", concepto: `Devolución ${v.numero_factura} (${v.cliente_nombre})`, monto: pagado, metodo_pago: v.metodo_pago || "Efectivo" });
+    await vxRegistrarMovimiento({ tipo: "Egreso", concepto: `Devolución ${vxNumeroDe(v)} (${v.cliente_nombre})`, monto: pagado, metodo_pago: v.metodo_pago || "Efectivo" });
   }
-  await db.update("ventas", v.id, { estado: "Devuelta", entrega_estado: "Devuelta", saldo: 0 });
-  log("Registró devolución", "ventas", v.numero_factura);
+  await db.update("ventas", v.id, { estado_pago: "Devuelta", estado: "Devuelta", entrega_estado: "Devuelta", saldo: 0 });
+  log("Registró devolución", "ventas", vxNumeroDe(v));
   await syncAllData();
   renderSaas();
   toast("Devolución registrada.");
+  });
 }
 
 /* ---------- Formularios vinculados: cargos pendientes por cobrar ---------- */
@@ -403,19 +460,27 @@ function vxFormExamen(reg){
     ? "imagenologia" : "laboratorio";
 }
 
+const vxPrecioConsulta = () => Number(state.config?.precio_consulta) || 0;
+
+/* Precio vigente de un cargo: los de consulta que quedaron en $0 toman el precio actual de la configuración */
+function vxPrecioCargo(c){
+  const p = Number(c.precio) || 0;
+  return (p <= 0 && c.origen === "consultas" && vxPrecioConsulta() > 0) ? vxPrecioConsulta() : p;
+}
+
 /* Convierte un registro clínico en un cargo (descripción, tipo, precio, cantidad) */
 function vxResolverItem(form, reg){
   const prod = n => { const p = vxBuscarProducto(n); return p && { tipo: "producto", ref_id: p.id, precio: Number(p.precio_venta || 0) }; };
-  const proc = (n, re) => { const p = vxBuscarProc(n, re); return p && { tipo: "servicio", ref_id: p.id, precio: Number(p.precio || 0), nombreCat: p.nombre }; };
+  const proc = (n, re) => { const p = vxBuscarProc(n, re); return p && Number(p.precio) > 0 && { tipo: "servicio", ref_id: p.id, precio: Number(p.precio), nombreCat: p.nombre }; };
   let desc = "", hit = null, cantidad = 1;
 
   switch (form){
     case "consultas":
       desc = `Consulta: ${reg.motivo || "médica"}`;
-      hit = proc("", /consulta/);
-      /* Sin servicio de consulta en el catálogo: se usa el "Precio de consulta" de la configuración */
-      if (!hit && Number(state.config?.precio_consulta) > 0)
-        hit = { tipo: "servicio", ref_id: "", precio: Number(state.config.precio_consulta) };
+      /* Manda el "Precio de consulta" de la configuración; el catálogo solo si ese precio está vacío */
+      hit = vxPrecioConsulta() > 0
+        ? { tipo: "servicio", ref_id: "", precio: vxPrecioConsulta() }
+        : proc("", /consulta/);
       break;
     case "vacunaciones":
       desc = `Vacuna: ${reg.vacuna || ""}`;
