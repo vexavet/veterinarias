@@ -185,8 +185,6 @@ function viewPOS(){
               </button>
             `).join("")}
           </div>
-          
-
           <h4 style="margin-bottom:10px;font-size:.9rem;color:#64748b">FARMACIA Y PRODUCTOS EN INVENTARIO</h4>
           <div class="prod-grid" id="pos-prod-grid">
             ${state.productos.map(p => {
