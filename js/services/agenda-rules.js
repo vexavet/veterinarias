@@ -428,6 +428,7 @@ function agOfrecerEvento(c){
   if (!invitados.length) return;
   openModal({
     title: "Enviar evento de calendario",
+    size: "wide",
     bodyHTML: `
       <p style="margin:0 0 10px">La cita de <strong>${esc(c.mascota_nombre || "paciente")}</strong> quedó agendada para el
         <strong>${esc(fechaHora(c.fecha_inicio))}</strong>.</p>
