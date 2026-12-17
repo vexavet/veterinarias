@@ -2,10 +2,16 @@
 let dashChart = null;
 function viewDashboard(){
   const todayStr = hoy();
-  const citasHoy = state.citas.filter(c => (c.fecha_inicio || "").slice(0,10) === todayStr);
+  /*const citasHoy = state.citas.filter(c => (c.fecha_inicio || "").slice(0,10) === todayStr);
   const hospActivos = state.hospitalizaciones.filter(h => h.estado !== "Alta médica");
   const stockBajo = state.productos.filter(p => Number(p.existencias) <= Number(p.stock_minimo || 5));
-  const ventasHoy = state.ventas.filter(v => (v.creado_en || "").slice(0,10) === todayStr);
+  const ventasHoy = state.ventas.filter(v => (v.creado_en || "").slice(0,10) === todayStr);*/
+
+  const citasHoy = state.citas.filter(c => c.fecha_inicio && toClinicDateISO(c.fecha_inicio) === todayStr);
+  const hospActivos = state.hospitalizaciones.filter(h => h.estado !== "Alta médica");
+  const stockBajo = state.productos.filter(p => Number(p.existencias) <= Number(p.stock_minimo || 5));
+  const ventasHoy = state.ventas.filter(v => v.creado_en && toClinicDateISO(v.creado_en) === todayStr);
+
   const ingresoHoy = ventasHoy.reduce((s, v) => s + Number(v.total || 0), 0);
   const alertas = computeAlerts();
 
@@ -88,7 +94,7 @@ function viewDashboard(){
             <tbody>
               ${citasHoy.length ? citasHoy.map(c => `
                 <tr>
-                  <td><strong>${(c.fecha_inicio||"").slice(11,16) || "—"}</strong></td>
+                  <td><strong>${c.fecha_inicio ? (toClinicDateTimeLocal(c.fecha_inicio).slice(11,16) || "—") : "—"}</strong></td>
                   <td>
                     <div><strong>${esc(c.mascota_nombre || "Paciente")}</strong></div>
                     <div style="font-size:.78rem;color:#64748b">${esc(c.tipo_servicio)} · ${esc(c.duenio_nombre || "")}</div>
@@ -151,7 +157,7 @@ function viewDashboard(){
 
   $("dash-range").onchange = e => { state.dashRange = e.target.value; viewDashboard(); };
 
-  const days = Number(state.dashRange);
+  /*const days = Number(state.dashRange);
   const labels = [], revData = [], consData = [];
   for (let i = days - 1; i >= 0; i--){
     const dStr = new Date(Date.now() - i*86400000).toISOString().slice(0,10);
@@ -159,6 +165,23 @@ function viewDashboard(){
     revData.push(state.ventas.filter(v => (v.creado_en||"").slice(0,10) === dStr).reduce((s,v)=>s+Number(v.total||0),0));
     consData.push(state.consultas.filter(c => (c.fecha||"").slice(0,10) === dStr).length);
   }
+  */
+  
+  const days = Number(state.dashRange);
+  const labels = [], revData = [], consData = [];
+  const ymdLocal = f => {
+    const s = String(f || "").trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : (s ? toClinicDateISO(s) : "");
+  };
+
+  for (let i = days - 1; i >= 0; i--){
+    const dStr = addDaysYMD(todayStr, -i);
+    labels.push(dStr.slice(5));
+    revData.push(state.ventas.filter(v => v.creado_en && toClinicDateISO(v.creado_en) === dStr).reduce((s,v)=>s+Number(v.total||0),0));
+    consData.push(state.consultas.filter(c => ymdLocal(c.fecha) === dStr).length);
+  }
+
+
   const ctx = $("dash-chart");
   if (ctx && window.Chart){
     if (dashChart) dashChart.destroy();

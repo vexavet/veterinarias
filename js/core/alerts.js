@@ -2,7 +2,8 @@
 function computeAlerts(){
   const alerts = [];
   const todayStr = hoy();
-  const in15 = new Date(Date.now() + 15*86400000).toISOString().slice(0,10);
+  /*const in15 = new Date(Date.now() + 15*86400000).toISOString().slice(0,10);*/
+  const in15 = addDaysYMD(todayStr, 15);
   const petById = new Map(state.mascotas.map(m => [m.id, m]));
 
   state.vacunas.forEach(v => {
@@ -45,7 +46,8 @@ function computeAlerts(){
     }
   });
   state.citas.forEach(c => {
-    if ((c.fecha_inicio || "").slice(0,10) === todayStr && c.estado !== "Cancelada" && c.estado !== "Completada"){
+    /*if ((c.fecha_inicio || "").slice(0,10) === todayStr && c.estado !== "Cancelada" && c.estado !== "Completada"){*/
+    if (c.fecha_inicio && toClinicDateISO(c.fecha_inicio) === todayStr && c.estado !== "Cancelada" && c.estado !== "Completada"){
       alerts.push({
         type: "info",
         cat: "Cita Hoy",

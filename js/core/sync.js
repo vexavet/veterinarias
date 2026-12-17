@@ -44,7 +44,12 @@ async function syncAllData(){
       moneda: activeClin.moneda || ov.moneda || "$",
       moneda_iso: activeClin.moneda_iso || ov.moneda_iso || "",
       regional_idioma: activeClin.regional_idioma || ov.regional_idioma || "es_EC",
-      zona_horaria: activeClin.zona_horaria || ov.zona_horaria || "(GMT-05:00) America/Guayaquil",
+      zona_horaria: resolveTZ(
+        String(activeClin.zona_horaria || "").trim() ||
+        String(ov.zona_horaria || "").trim() ||
+        DEFAULT_TIMEZONE
+      ),
+      /*zona_horaria: activeClin.zona_horaria || ov.zona_horaria || "(GMT-05:00) America/Guayaquil",*/
       inicio_semana: activeClin.inicio_semana || ov.inicio_semana || "Lunes",
       formato_hora: activeClin.formato_hora || ov.formato_hora || "12 horas (am/pm)",
       impuesto_nombre: activeClin.impuesto_nombre || ov.impuesto_nombre || "IVA",
@@ -80,10 +85,19 @@ async function syncAllData(){
       sala_espera_sonido: ov.sala_espera_sonido ?? true
     };
   } else {
+    /*state.config = {
+      ...state.config,
+      ...ov,
+      ...normalizeAgendaConfig(ov),
+      id: activeClinicaId(),
+      logo_url: getClinicLogoMap()[String(activeClinicaId())] || ""
+    };*/
     state.config = {
       ...state.config,
       ...ov,
       ...normalizeAgendaConfig(ov),
+      zona_horaria: resolveTZ(ov.zona_horaria || state.config?.zona_horaria || DEFAULT_TIMEZONE),
+      regional_idioma: ov.regional_idioma || state.config?.regional_idioma || "es_EC",
       id: activeClinicaId(),
       logo_url: getClinicLogoMap()[String(activeClinicaId())] || ""
     };

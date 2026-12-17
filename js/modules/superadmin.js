@@ -133,6 +133,18 @@ function openClinicaModal(id = null){
     const vx = extractVentasFromForm(formEl);
     if (vx.error){ toast(vx.error, true); return; }
 
+    const zonaHorariaClean = normalizeTimeZone(locSrv.zona_horaria || fd.get("zona_horaria"));
+    if (!zonaHorariaClean){
+      toast("Selecciona una zona horaria válida.", true);
+      return;
+    }
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: zonaHorariaClean });
+    } catch {
+      toast(`La zona horaria "${zonaHorariaClean}" no es válida.`, true);
+      return;
+    }
+
     const dbPayload = {
       nombre: nombreVal,
       nit_ruc: rucVal,
@@ -152,8 +164,10 @@ function openClinicaModal(id = null){
       precio_consulta: locSrv.precio_consulta,
       atencion_24h: locSrv.atencion_24h,
       regional_idioma: locSrv.regional_idioma,
+      especies_lista: locSrv.especies_lista,
       moneda_iso: locSrv.moneda_iso,
-      zona_horaria: locSrv.zona_horaria,
+      zona_horaria: zonaHorariaClean,
+      /*zona_horaria: locSrv.zona_horaria,*/
       inicio_semana: locSrv.inicio_semana,
       formato_hora: locSrv.formato_hora,
       horario: ag.horario,
@@ -162,12 +176,11 @@ function openClinicaModal(id = null){
       impuesto_porcentaje: Number(fd.get("impuesto_porcentaje") || 15),
       metodos_pago: (fd.get("metodos_pago") || "").trim(),
       sedes: (fd.get("sedes") || "").trim(),
-      logo_url: modalClinicLogoDataUrl || null,
-      sedes: (fd.get("sedes") || "").trim(),
       config_agenda: ag.config,
       perfil_fiscal: fis.data,
       config_ventas: vx.config,
-      logo_url: modalClinicLogoDataUrl || null
+      logo_url: modalClinicLogoDataUrl || null,
+      sala_espera_mensaje: (fd.get("sala_espera_mensaje") || "").trim()
     };
 
     if (isSuperAdmin()){
@@ -202,7 +215,8 @@ function openClinicaModal(id = null){
       atencion_24h: locSrv.atencion_24h,
       regional_idioma: locSrv.regional_idioma,
       moneda_iso: locSrv.moneda_iso,
-      zona_horaria: locSrv.zona_horaria,
+      zona_horaria: zonaHorariaClean,
+      /*zona_horaria: locSrv.zona_horaria,*/
       inicio_semana: locSrv.inicio_semana,
       formato_hora: locSrv.formato_hora,
       horario: dbPayload.horario,

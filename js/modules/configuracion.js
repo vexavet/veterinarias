@@ -182,6 +182,18 @@ function viewConfiguracion(){
     const vx = extractVentasFromForm(formEl);
     if (vx.error){ toast(vx.error, true); return; }
 
+    const zonaHorariaClean = normalizeTimeZone(locSrv.zona_horaria || fd.get("zona_horaria"));
+    if (!zonaHorariaClean){
+      toast("Selecciona una zona horaria válida.", true);
+      return;
+    }
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: zonaHorariaClean });
+    } catch {
+      toast(`La zona horaria "${zonaHorariaClean}" no es válida.`, true);
+      return;
+    }
+
     const dbPayload = {
       nombre: nombreVal,
       nit_ruc: rucVal,
@@ -202,7 +214,8 @@ function viewConfiguracion(){
       atencion_24h: locSrv.atencion_24h,
       regional_idioma: locSrv.regional_idioma,
       moneda_iso: locSrv.moneda_iso,
-      zona_horaria: locSrv.zona_horaria,
+      /*zona_horaria: locSrv.zona_horaria,*/
+      zona_horaria: zonaHorariaClean,
       inicio_semana: locSrv.inicio_semana,
       formato_hora: locSrv.formato_hora,
       horario: ag.horario,
@@ -217,7 +230,8 @@ function viewConfiguracion(){
       especies_lista: locSrv.especies_lista,
       perfil_fiscal: fis.data,
       config_ventas: vx.config,
-      logo_url: cfgClinicLogoDraft || null
+      logo_url: cfgClinicLogoDraft || null,
+      sala_espera_mensaje: (fd.get("sala_espera_mensaje") || "").trim()
     };
 
     const extraConfig = {
@@ -242,7 +256,8 @@ function viewConfiguracion(){
       atencion_24h: locSrv.atencion_24h,
       regional_idioma: locSrv.regional_idioma,
       moneda_iso: locSrv.moneda_iso,
-      zona_horaria: locSrv.zona_horaria,
+      /*zona_horaria: locSrv.zona_horaria,*/
+      zona_horaria: dbPayload.zona_horaria,
       inicio_semana: locSrv.inicio_semana,
       formato_hora: locSrv.formato_hora,
       horario: dbPayload.horario,

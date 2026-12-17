@@ -78,7 +78,9 @@ function renderClinicTabPanelsHTML({ prefix, data, ov, logoUrl, dis = "", includ
 
   const regionalVal = data?.regional_idioma ?? ov?.regional_idioma ?? "es_EC";
   const monedaIsoVal = data?.moneda_iso ?? ov?.moneda_iso ?? "";
-  const zonaHorariaVal = data?.zona_horaria ?? ov?.zona_horaria ?? "(GMT-05:00) America/Guayaquil";
+  /*const zonaHorariaVal = data?.zona_horaria ?? ov?.zona_horaria ?? "(GMT-05:00) America/Guayaquil";*/
+  const zonaHorariaVal = normalizeTimeZone(data?.zona_horaria ?? ov?.zona_horaria ?? DEFAULT_TIMEZONE);
+
   const inicioSemanaVal = data?.inicio_semana ?? ov?.inicio_semana ?? "Lunes";
   const formatoHoraVal = data?.formato_hora ?? ov?.formato_hora ?? "12 horas (am/pm)";
 
@@ -347,9 +349,10 @@ function renderClinicTabPanelsHTML({ prefix, data, ov, logoUrl, dis = "", includ
           <label>Zona horaria</label>
           <div>
             <select name="zona_horaria" ${dis}>
-              ${TIMEZONE_OPTIONS.map(tz => `
-                <option value="${esc(tz)}" ${zonaHorariaVal === tz ? "selected" : ""}>${esc(tz)}</option>
-              `).join("")}
+              ${TIMEZONE_OPTIONS.map(tz => {
+                const iana = normalizeTimeZone(tz);
+                return `<option value="${esc(iana)}" ${zonaHorariaVal === iana ? "selected" : ""}>${esc(tz)}</option>`;
+              }).join("")}
             </select>
           </div>
         </div>
@@ -425,7 +428,7 @@ function renderClinicTabPanelsHTML({ prefix, data, ov, logoUrl, dis = "", includ
         <div class="form-grid">
           <div><label>Plan Contratado</label><select name="plan_nombre">${["Vexavet Start","Vexavet Pro","Vexavet Enterprise"].map(p => `<option ${data?.plan_nombre===p?"selected":""}>${p}</option>`).join("")}</select></div>
           <div><label>Estado de Suscripción</label><select name="plan_estado">${["Activa","Prueba","Vencida","Suspendida"].map(s => `<option ${data?.plan_estado===s?"selected":""}>${s}</option>`).join("")}</select></div>
-          <div><label>Fecha Vencimiento Plan</label><input type="date" name="fecha_fin" value="${data?.fecha_fin || new Date(Date.now()+365*86400000).toISOString().slice(0,10)}"></div>
+          <div><label>Fecha Vencimiento Plan</label><input type="date" name="fecha_fin" value="${data?.fecha_fin || addDaysYMD(hoy(), 365)}"></div>
           <div><label>Cuota WhatsApp / mes</label><input type="number" name="cuota_whatsapp" value="${data?.cuota_whatsapp ?? 200}"></div>
           <div><label>Cuota SMS / mes</label><input type="number" name="cuota_sms" value="${data?.cuota_sms ?? 100}"></div>
           <div><label>Cuota Correos / mes</label><input type="number" name="cuota_emails" value="${data?.cuota_emails ?? 3000}"></div>
