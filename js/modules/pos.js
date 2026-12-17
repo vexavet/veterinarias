@@ -228,10 +228,18 @@ function viewPOS(){
                 ${vxMetodosPago().map(m => `<option ${m===d.pago?"selected":""}>${esc(m)}</option>`).join("")}
               </select>
             </div>
+            <!--
             <div>
               <label>Monto pagado</label>
               <input id="pos-pagado" type="number" step="0.01" min="0" max="${total.toFixed(2)}" value="${esc(pagadoVal)}" ${cfg.prevenir_saldo_pendiente ? "readonly" : ""}>
             </div>
+            -->
+
+            <div>
+              <label id="pos-pagado-lbl">Efectivo recibido</label>
+              <input id="pos-pagado" type="number" step="0.01" min="0" value="${esc(pagadoVal)}">
+            </div>
+
             <div class="full"><div id="pos-saldo" class="cl-field-help"></div></div>
           </div>
 
@@ -264,6 +272,7 @@ function viewPOS(){
     posGuardarBorrador();
   });
 
+  /*
   const pintarSaldo = () => {
     const pagado = Number($("pos-pagado").value) || 0;
     const saldo = vxRound(total - pagado);
@@ -273,6 +282,39 @@ function viewPOS(){
   };
   $("pos-pagado").addEventListener("input", () => { state.posDraft.pagado = $("pos-pagado").value; pintarSaldo(); });
   pintarSaldo();
+  */
+
+  const pintarSaldo = () => {
+    const esEf = vxNorm($("pos-pago").value) === "efectivo";
+    const raw = $("pos-pagado").value;
+    const recibido = raw === "" ? total : Math.max(0, Number(raw) || 0);
+    const saldo = vxRound(total - Math.min(total, recibido));
+    const cambio = esEf ? vxRound(Math.max(0, recibido - total)) : 0;
+    $("pos-saldo").innerHTML = !state.cart.length ? "" :
+      saldo > 0.004 ? `Saldo pendiente: <strong style="color:#b45309">${money(saldo)}</strong>`
+      : cambio > 0.004 ? `Cambio a devolver: <strong style="color:#15803d">${money(cambio)}</strong>`
+      : cfg.prevenir_saldo_pendiente && !esEf ? "Se cobra el total (los pagos parciales están desactivados)." : "Pago completo.";
+  };
+  const actualizarPagoUI = () => {
+    const esEf = vxNorm($("pos-pago").value) === "efectivo";
+    const inp = $("pos-pagado");
+    $("pos-pagado-lbl").textContent = esEf ? "Efectivo recibido" : "Monto pagado";
+    inp.readOnly = !esEf && Boolean(cfg.prevenir_saldo_pendiente);
+    if (esEf){
+      inp.removeAttribute("max");
+    } else {
+      inp.setAttribute("max", total.toFixed(2));
+      if (Number(inp.value) > total){
+        inp.value = total.toFixed(2);
+        state.posDraft.pagado = "";
+      }
+    }
+    pintarSaldo();
+  };
+  $("pos-pago").addEventListener("change", actualizarPagoUI);
+  $("pos-pagado").addEventListener("input", () => { state.posDraft.pagado = $("pos-pagado").value; pintarSaldo(); });
+  actualizarPagoUI();
+
 
   $("pos-cobrar").onclick = posProcesarCobro;
 }
@@ -302,9 +344,19 @@ async function posProcesarCobro(){
   const tax = subtotal * (Number(state.config.impuesto_porcentaje || 0) / 100);
   const total = vxRound(subtotal + tax);
   const cliente = $("pos-cliente").value.trim();
+  /*
   const pagadoIn = $("pos-pagado").value === "" ? total : Number($("pos-pagado").value);
   const pagado = vxRound(Math.min(total, Math.max(0, pagadoIn)));
   const saldo = vxRound(total - pagado);
+  */
+
+  const metodoPago = $("pos-pago").value;
+  const esEfectivo = vxNorm(metodoPago) === "efectivo";
+  const recibidoIn = $("pos-pagado").value === "" ? total : Math.max(0, Number($("pos-pagado").value) || 0);
+  const pagado = vxRound(Math.min(total, recibidoIn));
+  const saldo = vxRound(total - pagado);
+  const efectivoRecibido = esEfectivo ? vxRound(recibidoIn) : pagado;
+  const cambio = esEfectivo ? vxRound(Math.max(0, recibidoIn - total)) : 0;
 
   /* Stock: sin sobreventa no se puede vender más de lo disponible */
   if (!cfg.permitir_sobreventa){
@@ -332,6 +384,7 @@ async function posProcesarCobro(){
   const turno = cfg.usar_turnos ? vxTurnoActivo() : null;
   let venta;
   try {
+    /*
     venta = await posInsertarVenta({
       numero_factura: numero,
       cliente_nombre: cliente || "Consumidor Final",
@@ -342,6 +395,28 @@ async function posProcesarCobro(){
       metodo_pago: $("pos-pago").value,
       pagado, saldo,
       estado: saldo > 0.004 ? "Pendiente de pago" : "Pagada",
+      entrega_estado: cfg.confirmacion_entrega && conProductos ? "Pendiente" : "No aplica",
+      turno_id: turno ? String(turno.id) : null,
+      emisor_json: JSON.stringify(vxEmisor())
+    }, numero);
+
+    */
+
+    const estadoVenta = saldo > 0.004 ? "Pendiente de pago" : "Pagada";
+    venta = await posInsertarVenta({
+      numero_factura: numero,
+      cliente_nombre: cliente || "Consumidor Final",
+      cliente_identificacion: $("pos-ident").value.trim(),
+      mascota_nombre: $("pos-pet").value || "",
+      items: state.cart,
+      items_json: JSON.stringify(state.cart),
+      subtotal, impuesto: tax, total,
+      metodo_pago: metodoPago,
+      pagado, saldo,
+      efectivo_recibido: efectivoRecibido,
+      cambio,
+      estado_pago: estadoVenta,
+      estado: estadoVenta,
       entrega_estado: cfg.confirmacion_entrega && conProductos ? "Pendiente" : "No aplica",
       turno_id: turno ? String(turno.id) : null,
       emisor_json: JSON.stringify(vxEmisor())
@@ -381,7 +456,14 @@ async function posProcesarCobro(){
   }
   log("Emitió venta POS", "ventas", `${numero} - ${money(total)}`);
 
-  const copia = { ...venta, creado_en: venta.creado_en || new Date().toISOString() };
+  /*const copia = { ...venta, creado_en: venta.creado_en || new Date().toISOString() }; */
+  const copia = {
+    ...venta,
+    efectivo_recibido: venta.efectivo_recibido ?? efectivoRecibido,
+    cambio: venta.cambio ?? cambio,
+    creado_en: venta.creado_en || new Date().toISOString()
+  };
+
   state.cart = [];
   state.posDraft = { cliente: "", ident: "", pet: "", pago: "", pagado: "" };
   await vxEjecutar("actualizar los datos", () => syncAllData());
@@ -392,13 +474,18 @@ async function posProcesarCobro(){
 
 function posMostrarComprobante(v){
   const ticket = vxCfg().impresion_ticket;
+  /*const saldo = Number(v.saldo || 0);*/
+
   const saldo = Number(v.saldo || 0);
+  const cambio = Number(v.cambio || 0);
+
   openModal({
     title: "Venta registrada",
     bodyHTML: `
       <p style="margin:0 0 6px"><strong>${esc(vxNumeroDe(v))}</strong> · ${esc(v.cliente_nombre)}</p>
       <p style="margin:0 0 6px;font-size:1.3rem;font-weight:800;color:var(--saas-pri)">${money(v.total)}</p>
-      ${saldo > 0.004 ? `<p style="margin:0;color:#b45309">Saldo pendiente: <strong>${money(saldo)}</strong>. Regístralo como abono en Ventas y Caja.</p>` : `<p style="margin:0;color:#15803d">Pagada por completo.</p>`}
+      ${saldo > 0.004 ? `<p style="margin:0;color:#b45309">Saldo pendiente: <strong>${money(saldo)}</strong>. Regístralo como abono en Ventas y Caja.</p>` : `<p style="margin:0;color:#15803d">Pagada por completo.${cambio > 0.004 ? ` Cambio: <strong>${money(cambio)}</strong>.` : ""}</p>`}
+
       ${v.entrega_estado === "Pendiente" ? `<p style="margin:8px 0 0;color:#64748b;font-size:.86rem">La entrega de los productos queda pendiente de confirmación.</p>` : ""}`,
     footHTML: `<button type="button" class="btn" onclick="closeModal()">Cerrar</button>
                <button type="button" class="btn pri" onclick="vxImprimirRecibo('${v.id}')"><i data-lucide="printer"></i> Imprimir ${ticket ? "ticket" : "comprobante"}</button>`

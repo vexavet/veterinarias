@@ -151,8 +151,44 @@ function vxItemsVenta(v){
 }
 const vxEstadoVenta = v => v?.estado_pago || v?.estado || "Pagada";
 
+/* ---------- Utilidades de impresión (moneda $, fecha dd/mm/aaaa, código de barras Code 39) ---------- */
+function vxDinero(n, dec = 2){
+  const num = Number(n);
+  const val = Number.isFinite(num) ? num : 0;
+  return (val < 0 ? "-$" : "$") + Math.abs(val).toFixed(dec);
+}
+function vxFechaSolo(iso){
+  const d = iso ? new Date(iso) : new Date();
+  if (isNaN(d.getTime())) return "";
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+}
+function vxBarcodeSVG(texto, { height = 44, maxWidth = "72mm" } = {}){
+  const limpio = String(texto || "").replace(/\D/g, "");
+  if (!limpio) return "";
+  const map = {
+    "0": "NNNWWNWNN", "1": "WNNWNNNNW", "2": "NNWWNNNNW", "3": "WNWWNNNNN",
+    "4": "NNNWWNNNW", "5": "WNNWWNNNN", "6": "NNWWWNNNN", "7": "NNNWNNWNW",
+    "8": "WNNWNNWNN", "9": "NNWWNNWNN", "*": "NWNNWNWNN"
+  };
+  const seq = `*${limpio}*`;
+  const qz = 10;
+  let x = qz;
+  let rects = "";
+  for (let i = 0; i < seq.length; i++){
+    const pat = map[seq[i]];
+    for (let j = 0; j < pat.length; j++){
+      const w = pat[j] === "W" ? 2 : 1;
+      if (j % 2 === 0) rects += `<rect x="${x}" y="0" width="${w}" height="${height}" fill="#000"/>`;
+      x += w;
+    }
+    if (i < seq.length - 1) x += 1;
+  }
+  const totalW = x + qz;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${height}" shape-rendering="crispEdges" style="width:100%;max-width:${maxWidth};height:${height}px;display:block;margin:4px auto 2px;background:#fff"><rect width="${totalW}" height="${height}" fill="#fff"/>${rects}</svg>`;
+}
+
 /* ---------- Impresión del comprobante ---------- */
-function vxReciboHTML(v, { ticket = true } = {}){
+/*function vxReciboHTML(v, { ticket = true } = {}){
   const emisorRaw = vxParseJSON(v.emisor_json, null);
   const emisor = (emisorRaw && typeof emisorRaw === "object" && !Array.isArray(emisorRaw))
     ? emisorRaw
@@ -209,6 +245,157 @@ function vxReciboHTML(v, { ticket = true } = {}){
     ${notas ? `<div class="c">${esc(notas).replace(/\n/g, "<br>")}</div>` : ""}
     <div class="c" style="margin-top:6px;font-size:${ticket ? "10px" : "11px"};color:#555">Comprobante interno de venta, sin validez tributaria.</div>
   </body></html>`;
+}
+*/
+
+function vxReciboHTML(v, { ticket = true } = {}){
+  const emisorRaw = vxParseJSON(v.emisor_json, null);
+  const emisor = (emisorRaw && typeof emisorRaw === "object" && !Array.isArray(emisorRaw))
+    ? emisorRaw
+    : vxEmisor();
+  const items = vxItemsVenta(v);
+
+  const subtotal = Number(v.subtotal || 0);
+  const impuesto = Number(v.impuesto || 0);
+  const total = Number(v.total || 0);
+  const pagado = Number(v.pagado ?? total);
+  const saldo = Number(v.saldo ?? 0);
+
+  const impNombre = state.config?.impuesto_nombre || "IVA";
+  const pctCfg = Number(state.config?.impuesto_porcentaje ?? 15);
+  const pct = subtotal > 0 ? vxRound(impuesto / subtotal * 100) : pctCfg;
+  const etiquetaTarifaGrav = pct > 0 ? pct : (pctCfg > 0 ? pctCfg : 15);
+  const tarifa0 = pct > 0 ? 0 : subtotal;
+  const tarifaGravada = pct > 0 ? subtotal : 0;
+
+  const metodoPago = String(v.metodo_pago || "Efectivo");
+  const esEfectivo = vxNorm(metodoPago) === "efectivo";
+  const rawRecibido = v.efectivo_recibido;
+  const efectivoRecibido = (rawRecibido !== null && rawRecibido !== undefined && rawRecibido !== "")
+    ? Number(rawRecibido)
+    : pagado;
+  const rawCambio = v.cambio;
+  const cambio = (rawCambio !== null && rawCambio !== undefined && rawCambio !== "")
+    ? Number(rawCambio)
+    : (esEfectivo ? Math.max(0, efectivoRecibido - total) : 0);
+
+  const clienteNombre = v.cliente_nombre || "Consumidor Final";
+  const esCF = vxNorm(clienteNombre) === "consumidor final";
+  const cedRuc = v.cliente_identificacion
+    ? String(v.cliente_identificacion).trim()
+    : (esCF ? "*".repeat(13) : "");
+
+  const numero = vxNumeroDe(v);
+  const fechaIso = v.creado_en || new Date().toISOString();
+  const codigoInterno = numero.replace(/\D/g, "");
+  const atendidoPor = (typeof perfil !== "undefined" && perfil?.nombre) ? perfil.nombre : "";
+
+  const totalArticulos = items.reduce((s, it) => s + (Number(it.qty ?? it.cantidad ?? 1) || 0), 0);
+  const totalArtFmt = Number.isInteger(totalArticulos) ? totalArticulos : vxRound(totalArticulos);
+
+  const css = ticket
+    ? `@page{size:80mm auto;margin:3mm}
+       body{width:72mm;font:10.5px/1.35 "Courier New",monospace;color:#000;margin:0}
+       .doc{width:100%}
+       .c{text-align:center}.r{text-align:right}.b{font-weight:bold}
+       h1{font-size:13px;margin:0 0 3px;text-transform:uppercase}
+       table{width:100%;border-collapse:collapse}
+       td,th{padding:2px 0;vertical-align:top}
+       .items{table-layout:fixed;font-size:9px}
+       .items th{border-bottom:1px dashed #000;padding:3px 0;text-align:left;font-weight:bold}
+       .items th.r,.items td.r{text-align:right}
+       .items th.c,.items td.c{text-align:center}
+       .items td{padding:3px 1px;word-break:break-word}
+       hr{border:0;border-top:1px dashed #000;margin:6px 0}`
+    : `@page{size:A4;margin:16mm}
+       body{font:12px/1.45 Arial,sans-serif;color:#111;margin:0}
+       .doc{max-width:175mm;margin:0 auto}
+       .c{text-align:center}.r{text-align:right}.b{font-weight:bold}
+       h1{font-size:19px;margin:0 0 4px;text-transform:uppercase}
+       table{width:100%;border-collapse:collapse}
+       td,th{padding:4px 4px;vertical-align:top}
+       .items th{border-top:1px solid #bbb;border-bottom:1px solid #bbb;background:#f3f4f6;text-align:left;padding:6px 4px}
+       .items th.r,.items td.r{text-align:right}
+       .items th.c,.items td.c{text-align:center}
+       .items td{border-bottom:1px solid #eee;padding:6px 4px}
+       hr{border:0;border-top:1px dashed #999;margin:10px 0}`;
+
+  const filas = items.map(it => {
+    const nombre = it.name ?? it.nombre ?? it.descripcion ?? "Ítem";
+    const cant = Number(it.qty ?? it.cantidad ?? 1);
+    const precio = Number(it.price ?? it.precio ?? 0);
+    return `<tr>
+      <td>${esc(nombre)}</td>
+      <td class="c">${cant}</td>
+      <td class="r">${vxDinero(precio, 4)}</td>
+      <td class="r">${vxDinero(precio * cant, 3)}</td>
+    </tr>`;
+  }).join("");
+
+  const labelPago = esEfectivo ? "EFECTIVO DOLARES:" : `PAGO ${esc(metodoPago.toUpperCase())}:`;
+
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(numero)}</title><style>${css}</style></head><body><div class="doc">
+    <div class="c">
+      <h1>* ${esc(emisor.razon)} *</h1>
+      <div>DIRECCION SUCURSAL:</div>
+      ${emisor.direccion ? `<div>${esc(emisor.direccion)}</div>` : ""}
+      ${emisor.ciudad ? `<div>${esc(emisor.ciudad)}</div>` : ""}
+      <div>RUC: ${esc(emisor.identificacion || "")}</div>
+    </div>
+    <hr>
+    <table class="items">
+      <colgroup>
+        <col style="width:38%">
+        <col style="width:16%">
+        <col style="width:23%">
+        <col style="width:23%">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>DESCRIPCIÓN</th>
+          <th class="c">CANTIDAD</th>
+          <th class="r">PRE.UNI.</th>
+          <th class="r">PRE.TOT</th>
+        </tr>
+      </thead>
+      <tbody>${filas}</tbody>
+    </table>
+    <hr>
+    <table>
+      <tr><td>Tarifa 0:</td><td class="r">${vxDinero(tarifa0, 2)}</td></tr>
+      <tr><td>Tarifa ${etiquetaTarifaGrav}:</td><td class="r">${vxDinero(tarifaGravada, 2)}</td></tr>
+      <tr><td>Subtotal sin IVA</td><td class="r">${vxDinero(subtotal, 2)}</td></tr>
+      <tr><td>${pct}% ${esc(impNombre)}:</td><td class="r">${vxDinero(impuesto, 2)}</td></tr>
+      <tr class="b"><td>TOTAL:</td><td class="r">${vxDinero(total, 2)}</td></tr>
+    </table>
+    <hr>
+    <table class="b">
+      <tr><td>${labelPago}</td><td class="r">${vxDinero(efectivoRecibido, 2)}</td></tr>
+      <tr><td>CAMBIO USD:</td><td class="r">${vxDinero(cambio, 2)}</td></tr>
+      <tr><td>FORMA DE PAGO:</td><td class="r">${esc(metodoPago)}</td></tr>
+      ${saldo > 0.004 ? `<tr><td>SALDO PENDIENTE:</td><td class="r">${vxDinero(saldo, 2)}</td></tr>` : ""}
+    </table>
+    <hr>
+    <div>CLIENTE: ${esc(clienteNombre)}</div>
+    <div>CED/RUC: ${esc(cedRuc)}</div>
+    <hr>
+    <div class="b">DETALLE DE FACTURA ELECTRONICA</div>
+    <div>Nro: ${esc(numero)}</div>
+    <div>Fecha Emisión: ${esc(vxFechaSolo(fechaIso))}</div>
+    <div>Gran Contribuyente: </div>
+    <div style="margin-top:6px">CLAVE DE ACCESO DOCUMENTO ELECTRONICO:</div>
+    <div style="min-height:14px;word-break:break-all"></div>
+    <hr>
+    <div>ATENDIDO POR: ${esc(atendidoPor)}</div>
+    <div>NUM. TOTAL ART. VENDIDOS: ${totalArtFmt}</div>
+    <div>${esc(fechaHora(fechaIso))}</div>
+    <div class="c" style="margin-top:8px">
+      <div class="b">CODIGO INTERNO</div>
+      ${vxBarcodeSVG(codigoInterno, { height: ticket ? 44 : 52, maxWidth: ticket ? "72mm" : "260px" })}
+      <div style="letter-spacing:1px">${esc(codigoInterno)}</div>
+    </div>
+    <div class="c b" style="margin-top:8px">*** GRACIAS POR PREFERIRNOS ***</div>
+  </div></body></html>`;
 }
 
 function vxImprimirHTML(html){
