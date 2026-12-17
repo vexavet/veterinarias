@@ -203,6 +203,7 @@ function openProductoModal(id = null){
 
   openModal({
     title: p ? "Editar Producto" : "Nuevo Producto en Inventario",
+    size: "wide",
     bodyHTML: `
       <form id="f-prod" class="form-grid">
         <div><label>Código / SKU</label><input name="codigo" value="${esc(p?.codigo||"")}" placeholder="MED-001"></div>
