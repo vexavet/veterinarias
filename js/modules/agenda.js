@@ -724,6 +724,9 @@ function openCitaModal(id = null, defaultStart = ""){
       if (submitBtn) submitBtn.disabled = false;
     }
   };
+  if (typeof enhanceDateTimePickers === "function"){
+    enhanceDateTimePickers($("f-cita"));
+  }
   return true;
 }
 

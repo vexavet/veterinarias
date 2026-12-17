@@ -90,6 +90,17 @@ async function agMontarSolicitudPublica(mascotaId){
         <div class="full"><button class="btn pri" type="submit">Enviar solicitud</button></div>
       </form>
     </article>`);
+    
+  if (typeof attachDateTimePicker === "function"){
+    const fechaInput = document.querySelector('#f-ag-solicitud [name="fecha"]');
+    if (fechaInput){
+      attachDateTimePicker(fechaInput, {
+        tz: tzClinica,
+        min: toClinicDateTimeLocal(new Date(), tzClinica),
+        placeholder: "Seleccionar fecha y hora"
+      });
+    }
+  }
 
   $("f-ag-solicitud").onsubmit = async e => {
     e.preventDefault();
