@@ -35,7 +35,11 @@ function addToCart(item){
 function addProcToPOS(procId){
   const p = state.procedimientos.find(x => String(x.id) === String(procId));
   if (!p) return;
-  addToCart({ key: "proc-" + p.id, type: "servicio", id: p.id, name: p.nombre, price: Number(p.precio || 0) });
+  /*addToCart({ key: "proc-" + p.id, type: "servicio", id: p.id, name: p.nombre, price: Number(p.precio || 0) });*/
+  addToCart({
+    key: "proc-" + p.id, type: "servicio", id: p.id, name: p.nombre,
+    price: Number(p.precio || 0), iva_tarifa: vxTarifaClinica(), iva_incluido: false
+  });
   navTo("pos");
   toast(`Añadido al POS: ${p.nombre}`);
 }
@@ -75,10 +79,21 @@ function posCargarCliente(indice){
   g.items.forEach(c => {
     const key = "cargo-" + c.id;
     if (state.cart.some(x => x.key === key)) return;
-    state.cart.push({
+    /*state.cart.push({
       key, type: c.tipo || "servicio", id: c.ref_id || "", name: c.descripcion,
       price: vxPrecioCargo(c), qty: Number(c.cantidad || 1), cargoId: c.id
+    });*/
+
+    const prod = (c.tipo === "producto" && c.ref_id)
+      ? state.productos.find(p => String(p.id) === String(c.ref_id))
+      : null;
+    const iva = prod ? vxProdIVA(prod) : { tarifa: vxTarifaClinica(), incluido: false };
+    state.cart.push({
+      key, type: c.tipo || "servicio", id: c.ref_id || "", name: c.descripcion,
+      price: vxPrecioCargo(c), qty: Number(c.cantidad || 1), cargoId: c.id,
+      iva_tarifa: iva.tarifa, iva_incluido: iva.incluido
     });
+
   });
   const pet = g.items.find(c => c.mascota_nombre)?.mascota_nombre || "";
   state.posDraft = { ...state.posDraft, pagado: "", cliente: g.propietario === "Sin propietario" ? "" : g.propietario, pet };
@@ -88,6 +103,7 @@ function posCargarCliente(indice){
 }
 
 function viewPOS(){
+  /*
   const cfg = vxCfg();
   const d = state.posDraft;
   const subtotal = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
@@ -98,6 +114,25 @@ function viewPOS(){
   const turno = vxTurnoActivo();
   const grupos = vxCargosAgrupados();
   const pagadoVal = d.pagado !== "" ? d.pagado : total.toFixed(2);
+  */
+
+  const cfg = vxCfg();
+  const d = state.posDraft;
+  const resIva = vxResumenIVA(state.cart);
+  const impNombre = state.config.impuesto_nombre || "IVA";
+  const pctCfg = vxTarifaClinica();
+  const labelGrav = resIva.tarifaUnica > 0 ? resIva.tarifaUnica : pctCfg;
+  const labelIva = resIva.tarifaUnica === null ? "mixto" : (resIva.subtotalGrav > 0 ? resIva.tarifaUnica : 0);
+  const total = resIva.total;
+  const req = vxRequisitoCaja();
+  const turno = vxTurnoActivo();
+  const grupos = vxCargosAgrupados();
+  const pagadoVal = d.pagado !== "" ? d.pagado : total.toFixed(2);
+  const serviciosPOS = state.procedimientos.length ? state.procedimientos : [
+    { id: "s1", nombre: "Consulta Médica General", precio: 20, categoria: "Consulta" },
+    { id: "s2", nombre: "Vacunación Anual", precio: 25, categoria: "Preventivo" },
+    { id: "s3", nombre: "Baño y Corte Estético", precio: 18, categoria: "Grooming" }
+  ];
 
   $("workspace").innerHTML = `
     <div class="page-head">
@@ -142,30 +177,34 @@ function viewPOS(){
 
           <h4 style="margin-bottom:10px;font-size:.9rem;color:#64748b">SERVICIOS Y PROCEDIMIENTOS</h4>
           <div class="prod-grid" style="margin-bottom:18px" id="pos-serv-grid">
-            ${(state.procedimientos.length ? state.procedimientos : [
-              { id: "s1", nombre: "Consulta Médica General", precio: 20, categoria: "Consulta" },
-              { id: "s2", nombre: "Vacunación Anual", precio: 25, categoria: "Preventivo" },
-              { id: "s3", nombre: "Baño y Corte Estético", precio: 18, categoria: "Grooming" }
-            ]).map(s => `
-              <button type="button" class="prod-tile" onclick='addToCart(${JSON.stringify({key:"srv-"+s.id,type:"servicio",id:s.id,name:s.nombre,price:Number(s.precio||0)})})'>
+            ${serviciosPOS.map(s => `
+              <button type="button" class="prod-tile" data-pos-id="${esc(s.id)}">
                 <span class="badge b-info" style="width:fit-content">${esc(s.categoria||"Servicio")}</span>
                 <strong style="font-size:.9rem">${esc(s.nombre)}</strong>
                 <span style="font-weight:700;color:var(--saas-pri)">${money(s.precio)}</span>
               </button>
             `).join("")}
           </div>
+          </div>
 
           <h4 style="margin-bottom:10px;font-size:.9rem;color:#64748b">FARMACIA Y PRODUCTOS EN INVENTARIO</h4>
           <div class="prod-grid" id="pos-prod-grid">
-            ${state.productos.map(p => `
-              <button type="button" class="prod-tile" ${Number(p.existencias)<=0 && !cfg.permitir_sobreventa ? "disabled" : ""} onclick='addToCart(${JSON.stringify({key:"prd-"+p.id,type:"producto",id:p.id,name:p.nombre,price:Number(p.precio_venta||0)})})'>
-                <div style="display:flex;justify-content:space-between;width:100%">
-                  <span class="badge ${Number(p.existencias)<=Number(p.stock_minimo||5)?"b-warn":"b-gray"}">Stock: ${p.existencias}</span>
+            ${state.productos.map(p => {
+              const iva = vxProdIVA(p);
+              const calc = vxCalcIVA(p.precio_venta, iva.tarifa, iva.incluido, 1);
+              const minS = (p.stock_minimo === null || p.stock_minimo === undefined || p.stock_minimo === "") ? 5 : Number(p.stock_minimo);
+              const ivaTxt = iva.tarifa > 0 ? (iva.incluido ? `IVA ${iva.tarifa}% inc.` : `+ IVA ${iva.tarifa}%`) : "0%";
+              return `
+              <button type="button" class="prod-tile" data-pos-id="${esc(p.id)}" ${Number(p.existencias)<=0 && !cfg.permitir_sobreventa ? "disabled" : ""}>
+                <div style="display:flex;justify-content:space-between;gap:4px;width:100%;flex-wrap:wrap">
+                  <span class="badge ${Number(p.existencias)<=minS?"b-warn":"b-gray"}">Stock: ${p.existencias}</span>
+                  <span class="badge ${iva.tarifa>0 ? (iva.incluido?"b-ok":"b-warn") : "b-gray"}">${ivaTxt}</span>
                 </div>
                 <strong style="font-size:.9rem">${esc(p.nombre)}</strong>
-                <span style="font-weight:700;color:var(--saas-ink)">${money(p.precio_venta)}</span>
-              </button>
-            `).join("") || `<p style="color:#64748b;font-size:.86rem">Agrega productos en Inventario para venderlos aquí.</p>`}
+                ${p.codigo ? `<small style="color:#64748b;font-size:.72rem">${esc(p.codigo)}</small>` : ""}
+                <span style="font-weight:700;color:var(--saas-ink)">${money(calc.unitFinal)}</span>
+              </button>`;
+            }).join("") || `<p style="color:#64748b;font-size:.86rem">Agrega productos en Inventario para venderlos aquí.</p>`}
           </div>
         </div>
       </div>
@@ -196,13 +235,19 @@ function viewPOS(){
           </div>
 
           <div style="border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;padding:10px 0;margin-bottom:12px;display:grid;gap:8px;max-height:260px;overflow-y:auto">
-            ${state.cart.length ? state.cart.map((it, idx) => `
+            ${state.cart.length ? state.cart.map((it, idx) => {
+              const hasT = it.iva_tarifa !== undefined && it.iva_tarifa !== null && it.iva_tarifa !== "";
+              const tIt = hasT ? Math.max(0, Number(it.iva_tarifa) || 0) : pctCfg;
+              const incIt = hasT ? (tIt > 0 && Boolean(it.iva_incluido)) : false;
+              const r = vxCalcIVA(it.price, tIt, incIt, it.qty);
+              const tagIva = r.tarifa > 0 ? (incIt ? `${impNombre} ${r.tarifa}% inc.` : `+ ${impNombre} ${r.tarifa}%`) : "Tarifa 0%";
+              return `
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.86rem">
                 <div style="min-width:0;flex:1">
                   <strong>${esc(it.name)}</strong>
                   <div style="font-size:.75rem;color:#64748b">${it.cargoId
-                    ? `Precio c/u <input type="number" step="0.01" min="0" value="${it.price}" style="width:78px;min-height:26px;padding:2px 6px" onchange="posCambiarPrecio(${idx}, this.value)">`
-                    : `${money(it.price)} c/u`}</div>
+                    ? `Precio c/u <input type="number" step="0.01" min="0" value="${it.price}" style="width:78px;min-height:26px;padding:2px 6px" onchange="posCambiarPrecio(${idx}, this.value)"> · ${tagIva}`
+                    : `${money(it.price)} c/u · ${tagIva}`}</div>
                 </div>
                 <div class="fila" style="gap:4px">
                   <button class="btn sm" onclick="posCambiarCantidad(${idx}, -1)">-</button>
@@ -210,14 +255,15 @@ function viewPOS(){
                   <button class="btn sm" onclick="posCambiarCantidad(${idx}, 1)">+</button>
                   <button class="btn sm pel" onclick="posQuitar(${idx})">✕</button>
                 </div>
-                <strong style="min-width:65px;text-align:right">${money(it.price * it.qty)}</strong>
-              </div>
-            `).join("") : `<div style="text-align:center;padding:24px;color:#64748b;font-size:.86rem">Selecciona servicios o productos a la izquierda para armar la factura.</div>`}
+                <strong style="min-width:65px;text-align:right">${money(r.total)}</strong>
+              </div>`;
+            }).join("") : `<div style="text-align:center;padding:24px;color:#64748b;font-size:.86rem">Selecciona servicios o productos a la izquierda para armar la factura.</div>`}
           </div>
 
           <div style="display:grid;gap:4px;font-size:.88rem;margin-bottom:14px">
-            <div style="display:flex;justify-content:space-between"><span>Subtotal:</span><strong>${money(subtotal)}</strong></div>
-            <div style="display:flex;justify-content:space-between"><span>${esc(state.config.impuesto_nombre)} (${state.config.impuesto_porcentaje}%):</span><strong>${money(tax)}</strong></div>
+            <div style="display:flex;justify-content:space-between"><span>Subtotal 0%:</span><strong>${money(resIva.subtotal0)}</strong></div>
+            <div style="display:flex;justify-content:space-between"><span>Subtotal ${esc(impNombre)} (${labelGrav}%):</span><strong>${money(resIva.subtotalGrav)}</strong></div>
+            <div style="display:flex;justify-content:space-between"><span>${esc(impNombre)} (${labelIva}${typeof labelIva === "number" ? "%" : ""}):</span><strong>${money(resIva.ivaTotal)}</strong></div>
             <div style="display:flex;justify-content:space-between;font-size:1.15rem;padding-top:6px;border-top:1px dashed #cbd5e1"><span>TOTAL A COBRAR:</span><strong style="color:var(--saas-pri)">${money(total)}</strong></div>
           </div>
 
@@ -259,6 +305,29 @@ function viewPOS(){
       btn.hidden = !btn.textContent.toLowerCase().includes(q);
     });
   };
+
+  $("pos-serv-grid")?.addEventListener("click", e => {
+    const btn = e.target.closest("[data-pos-id]");
+    if (!btn) return;
+    const s = serviciosPOS.find(x => String(x.id) === btn.dataset.posId);
+    if (!s) return;
+    addToCart({
+      key: "srv-" + s.id, type: "servicio", id: s.id, name: s.nombre,
+      price: Number(s.precio || 0), iva_tarifa: pctCfg, iva_incluido: false
+    });
+  });
+
+  $("pos-prod-grid")?.addEventListener("click", e => {
+    const btn = e.target.closest("[data-pos-id]");
+    if (!btn || btn.disabled) return;
+    const p = state.productos.find(x => String(x.id) === btn.dataset.posId);
+    if (!p) return;
+    const iva = vxProdIVA(p);
+    addToCart({
+      key: "prd-" + p.id, type: "producto", id: p.id, name: p.nombre,
+      price: Number(p.precio_venta || 0), iva_tarifa: iva.tarifa, iva_incluido: iva.incluido
+    });
+  });
 
   /* Guarda el borrador de datos del cliente para que no se pierdan al volver a dibujar */
   ["pos-cliente", "pos-ident", "pos-pet", "pos-pago"].forEach(id => {
@@ -340,9 +409,15 @@ async function posProcesarCobro(){
   if (!req.ok){ toast(req.msg, true); if (req.abrir) openTurnoModal(); return; }
   if (!vxPosActivo()){ toast("El punto de venta está deshabilitado.", true); return; }
 
-  const subtotal = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
+/*  const subtotal = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
   const tax = subtotal * (Number(state.config.impuesto_porcentaje || 0) / 100);
   const total = vxRound(subtotal + tax);
+*/
+  const resIva = vxResumenIVA(state.cart);
+  const subtotal = resIva.subtotal;
+  const tax = resIva.ivaTotal;
+  const total = resIva.total;
+
   const cliente = $("pos-cliente").value.trim();
   /*
   const pagadoIn = $("pos-pagado").value === "" ? total : Number($("pos-pagado").value);
@@ -410,7 +485,12 @@ async function posProcesarCobro(){
       mascota_nombre: $("pos-pet").value || "",
       items: state.cart,
       items_json: JSON.stringify(state.cart),
-      subtotal, impuesto: tax, total,
+      subtotal,
+      subtotal_0: resIva.subtotal0,
+      subtotal_gravado: resIva.subtotalGrav,
+      impuesto: tax,
+      iva_total: tax,
+      total,
       metodo_pago: metodoPago,
       pagado, saldo,
       efectivo_recibido: efectivoRecibido,
@@ -421,6 +501,7 @@ async function posProcesarCobro(){
       turno_id: turno ? String(turno.id) : null,
       emisor_json: JSON.stringify(vxEmisor())
     }, numero);
+    if (!venta) throw new Error("La base de datos no devolvió el registro de la venta.");
   } catch (e){
     console.error("[POS] No se pudo guardar la venta:", e);
     toast(`No se pudo registrar la venta: ${vxErrorLegible(e)}`, true);
@@ -438,7 +519,9 @@ async function posProcesarCobro(){
       if (prod){
         await paso(`descontar el stock de ${prod.nombre}`, async () => {
           const stock = Number(prod.existencias || 0) - it.qty;
-          await db.update("productos", prod.id, { existencias: cfg.permitir_sobreventa ? stock : Math.max(0, stock) });
+          const nuevoStock = cfg.permitir_sobreventa ? stock : Math.max(0, stock);
+          await db.update("productos", prod.id, { existencias: nuevoStock });
+          prod.existencias = nuevoStock;
           await db.insert("movimientos_inventario", {
             producto_id: prod.id, producto_nombre: prod.nombre, tipo: "Salida Venta",
             cantidad: it.qty, motivo: `Venta ${numero}`

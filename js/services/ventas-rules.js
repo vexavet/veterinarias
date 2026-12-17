@@ -17,7 +17,116 @@ state.turnos = state.turnos || [];
 state.cargos = state.cargos || [];
 
 const vxNorm = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-const vxRound = n => Math.round((Number(n) || 0) * 100) / 100;
+/*const vxRound = n => Math.round((Number(n) || 0) * 100) / 100;*/
+
+/* MEJORA PARA EL INGRESO DE PRODUCTOS EN INVENTARIO*/
+const vxRound = n => {
+  const num = Number(n) || 0;
+  return Math.round((num + Math.sign(num) * Number.EPSILON) * 100) / 100;
+};
+
+/* ---------- Cálculo de IVA por línea (compartido entre Inventario, POS y Facturación) ---------- */
+function vxTarifaClinica(){
+  const raw = state.config?.impuesto_porcentaje;
+  if (raw === undefined || raw === null || raw === "") return 15;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function vxProdIVA(p){
+  const hasT = p && p.iva_tarifa !== undefined && p.iva_tarifa !== null && p.iva_tarifa !== "";
+  const tarifa = hasT ? Math.max(0, Number(p.iva_tarifa) || 0) : vxTarifaClinica();
+  const hasInc = p && p.iva_incluido !== undefined && p.iva_incluido !== null;
+  const incluido = tarifa > 0 ? (hasInc ? Boolean(p.iva_incluido) : false) : false;
+  return { tarifa, incluido };
+}
+
+function vxCalcIVA(precio, tarifa, incluido, qty = 1){
+  const p = Math.max(0, Number(precio) || 0);
+  const c = Math.max(0, Number(qty) || 0);
+  const importe = p * c;
+  const t = Math.max(0, Number(tarifa) || 0);
+  if (t <= 0 || importe <= 0){
+    const base = vxRound(importe);
+    return { base, iva: 0, total: base, tarifa: 0, incluido: false, unitBase: vxRound(p), unitFinal: vxRound(p) };
+  }
+  const factor = 1 + (t / 100);
+  if (incluido){
+    const total = vxRound(importe);
+    const base = vxRound(total / factor);
+    const iva = vxRound(total - base);
+    return { base, iva, total, tarifa: t, incluido: true, unitBase: vxRound(p / factor), unitFinal: vxRound(p) };
+  }
+  const base = vxRound(importe);
+  const iva = vxRound(base * (t / 100));
+  const total = vxRound(base + iva);
+  return { base, iva, total, tarifa: t, incluido: false, unitBase: vxRound(p), unitFinal: vxRound(p * factor) };
+}
+
+function vxResumenIVA(items, fallbackPct = null){
+  const pctDef = fallbackPct !== null ? Math.max(0, Number(fallbackPct) || 0) : vxTarifaClinica();
+  let subtotal0 = 0, subtotalGrav = 0, ivaTotal = 0, total = 0;
+  const tarifas = new Set();
+
+  (items || []).forEach(it => {
+    const precio = Number(it.price ?? it.precio ?? 0);
+    const qty = Number(it.qty ?? it.cantidad ?? 1);
+    const hasT = it.iva_tarifa !== undefined && it.iva_tarifa !== null && it.iva_tarifa !== "";
+    const tarifa = hasT ? Math.max(0, Number(it.iva_tarifa) || 0) : pctDef;
+    const incluido = hasT ? (tarifa > 0 && Boolean(it.iva_incluido)) : false;
+    const r = vxCalcIVA(precio, tarifa, incluido, qty);
+    if (r.tarifa > 0){
+      subtotalGrav = vxRound(subtotalGrav + r.base);
+      ivaTotal = vxRound(ivaTotal + r.iva);
+      tarifas.add(r.tarifa);
+    } else {
+      subtotal0 = vxRound(subtotal0 + r.base);
+    }
+    total = vxRound(total + r.total);
+  });
+
+  const subtotal = vxRound(subtotal0 + subtotalGrav);
+  const tarifaUnica = tarifas.size === 1 ? [...tarifas][0] : (tarifas.size === 0 ? 0 : null);
+  return { subtotal0, subtotalGrav, subtotal, ivaTotal, total, tarifaUnica };
+}
+
+/* Obtiene el desglose fiscal real de una venta guardada (soporta ventas nuevas y heredadas) */
+function vxDesgloseVenta(v){
+  const items = vxItemsVenta(v);
+  const subLegacy = Number(v?.subtotal || 0);
+  const impLegacy = Number(v?.impuesto || 0);
+  const pctLegacy = subLegacy > 0 ? vxRound(impLegacy / subLegacy * 100) : vxTarifaClinica();
+  const tieneBD = v && v.subtotal_0 !== undefined && v.subtotal_0 !== null
+    && v.subtotal_gravado !== undefined && v.subtotal_gravado !== null
+    && (Number(v.subtotal_0) > 0 || Number(v.subtotal_gravado) > 0 || Number(v.total || 0) === 0);
+
+  if (tieneBD){
+    const subtotal0 = Number(v.subtotal_0 || 0);
+    const subtotalGrav = Number(v.subtotal_gravado || 0);
+    const ivaTotal = Number(v.iva_total ?? v.impuesto ?? 0);
+    const subtotal = vxRound(subtotal0 + subtotalGrav);
+    const total = Number(v.total ?? vxRound(subtotal + ivaTotal));
+    const calc = vxResumenIVA(items, pctLegacy);
+    const tarifaUnica = calc.tarifaUnica !== null
+      ? calc.tarifaUnica
+      : (subtotalGrav > 0 && ivaTotal > 0 ? vxRound(ivaTotal / subtotalGrav * 100) : null);
+    return { subtotal0, subtotalGrav, subtotal, ivaTotal, total, tarifaUnica };
+  }
+
+  const sinTarifasEnItems = items.every(it => it.iva_tarifa === undefined || it.iva_tarifa === null || it.iva_tarifa === "");
+  if (sinTarifasEnItems && v && (v.subtotal !== undefined || v.impuesto !== undefined)){
+    return {
+      subtotal0: impLegacy > 0 ? 0 : subLegacy,
+      subtotalGrav: impLegacy > 0 ? subLegacy : 0,
+      subtotal: subLegacy,
+      ivaTotal: impLegacy,
+      total: Number(v.total ?? vxRound(subLegacy + impLegacy)),
+      tarifaUnica: impLegacy > 0 ? pctLegacy : 0
+    };
+  }
+  return vxResumenIVA(items, pctLegacy);
+}
+
 
 /* Traduce un error de Supabase a un mensaje entendible */
 function vxErrorLegible(e){
@@ -254,19 +363,41 @@ function vxReciboHTML(v, { ticket = true } = {}){
     ? emisorRaw
     : vxEmisor();
   const items = vxItemsVenta(v);
-
+/*
   const subtotal = Number(v.subtotal || 0);
   const impuesto = Number(v.impuesto || 0);
   const total = Number(v.total || 0);
   const pagado = Number(v.pagado ?? total);
   const saldo = Number(v.saldo ?? 0);
-
   const impNombre = state.config?.impuesto_nombre || "IVA";
   const pctCfg = Number(state.config?.impuesto_porcentaje ?? 15);
   const pct = subtotal > 0 ? vxRound(impuesto / subtotal * 100) : pctCfg;
   const etiquetaTarifaGrav = pct > 0 ? pct : (pctCfg > 0 ? pctCfg : 15);
   const tarifa0 = pct > 0 ? 0 : subtotal;
   const tarifaGravada = pct > 0 ? subtotal : 0;
+*/
+  const desglose = vxDesgloseVenta(v);
+  const tarifa0 = desglose.subtotal0;
+  const tarifaGravada = desglose.subtotalGrav;
+  const subtotal = desglose.subtotal;
+  const impuesto = desglose.ivaTotal;
+  const total = desglose.total;
+  const pagado = Number(v.pagado ?? total);
+  const saldo = Number(v.saldo ?? 0);
+
+  const impNombre = state.config?.impuesto_nombre || "IVA";
+  const pctCfg = vxTarifaClinica();
+  const etiquetaTarifaGrav = desglose.tarifaUnica > 0
+    ? desglose.tarifaUnica
+    : (desglose.tarifaUnica === null ? "grav." : pctCfg);
+  const pctLabel = desglose.tarifaUnica === null
+    ? "mixto"
+    : (tarifaGravada > 0 ? desglose.tarifaUnica : 0);
+
+
+
+
+
 
   const metodoPago = String(v.metodo_pago || "Efectivo");
   const esEfectivo = vxNorm(metodoPago) === "efectivo";
@@ -320,7 +451,7 @@ function vxReciboHTML(v, { ticket = true } = {}){
        .items td{border-bottom:1px solid #eee;padding:6px 4px}
        hr{border:0;border-top:1px dashed #999;margin:10px 0}`;
 
-  const filas = items.map(it => {
+  /*const filas = items.map(it => {
     const nombre = it.name ?? it.nombre ?? it.descripcion ?? "Ítem";
     const cant = Number(it.qty ?? it.cantidad ?? 1);
     const precio = Number(it.price ?? it.precio ?? 0);
@@ -331,6 +462,25 @@ function vxReciboHTML(v, { ticket = true } = {}){
       <td class="r">${vxDinero(precio * cant, 3)}</td>
     </tr>`;
   }).join("");
+  */
+  const fallbackPctItem = desglose.tarifaUnica ?? pctCfg;
+  const filas = items.map(it => {
+    const nombre = it.name ?? it.nombre ?? it.descripcion ?? "Ítem";
+    const cant = Number(it.qty ?? it.cantidad ?? 1);
+    const precio = Number(it.price ?? it.precio ?? 0);
+    const hasT = it.iva_tarifa !== undefined && it.iva_tarifa !== null && it.iva_tarifa !== "";
+    const tarifaIt = hasT ? Math.max(0, Number(it.iva_tarifa) || 0) : fallbackPctItem;
+    const incIt = hasT ? (tarifaIt > 0 && Boolean(it.iva_incluido)) : false;
+    const calcIt = vxCalcIVA(precio, tarifaIt, incIt, cant);
+    const tag = calcIt.tarifa === 0 && tarifaGravada > 0 ? " (0%)" : "";
+    return `<tr>
+      <td>${esc(nombre)}${tag}</td>
+      <td class="c">${cant}</td>
+      <td class="r">${vxDinero(calcIt.unitBase, 2)}</td>
+      <td class="r">${vxDinero(calcIt.base, 2)}</td>
+    </tr>`;
+  }).join("");
+
 
   const labelPago = esEfectivo ? "EFECTIVO DOLARES:" : `PAGO ${esc(metodoPago.toUpperCase())}:`;
 
@@ -365,7 +515,7 @@ function vxReciboHTML(v, { ticket = true } = {}){
       <tr><td>Tarifa 0:</td><td class="r">${vxDinero(tarifa0, 2)}</td></tr>
       <tr><td>Tarifa ${etiquetaTarifaGrav}:</td><td class="r">${vxDinero(tarifaGravada, 2)}</td></tr>
       <tr><td>Subtotal sin IVA</td><td class="r">${vxDinero(subtotal, 2)}</td></tr>
-      <tr><td>${pct}% ${esc(impNombre)}:</td><td class="r">${vxDinero(impuesto, 2)}</td></tr>
+      <tr><td>${esc(impNombre)} (${pctLabel}${typeof pctLabel === "number" ? "%" : ""}):</td><td class="r">${vxDinero(impuesto, 2)}</td></tr>
       <tr class="b"><td>TOTAL:</td><td class="r">${vxDinero(total, 2)}</td></tr>
     </table>
     <hr>

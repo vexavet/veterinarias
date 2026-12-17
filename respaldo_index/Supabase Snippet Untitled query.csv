@@ -1,0 +1,62 @@
+table_name,column_name,data_type,is_nullable,column_default
+productos,id,uuid,NO,gen_random_uuid()
+productos,nombre,text,NO,null
+productos,codigo,text,YES,null
+productos,sku,text,YES,null
+productos,codigo_barras,text,YES,null
+productos,categoria,text,NO,'Farmacia'::text
+productos,descripcion,text,YES,null
+productos,precio_compra,numeric,NO,0
+productos,precio_venta,numeric,NO,0
+productos,existencias,integer,NO,0
+productos,stock_minimo,integer,NO,5
+productos,proveedor,text,YES,null
+productos,fecha_vencimiento,date,YES,null
+productos,activo,boolean,NO,true
+productos,creado_en,timestamp with time zone,NO,now()
+productos,clinica_id,uuid,YES,null
+productos,iva_tarifa,numeric,NO,15
+productos,iva_incluido,boolean,NO,true
+recibo_items,id,uuid,NO,gen_random_uuid()
+recibo_items,clinica_id,uuid,NO,null
+recibo_items,mascota_id,text,YES,null
+recibo_items,mascota_nombre,text,YES,null
+recibo_items,propietario_nombre,text,YES,null
+recibo_items,origen,text,YES,null
+recibo_items,descripcion,text,YES,null
+recibo_items,tipo,text,YES,'servicio'::text
+recibo_items,ref_id,text,YES,null
+recibo_items,cantidad,numeric,NO,1
+recibo_items,precio,numeric,NO,0
+recibo_items,estado,text,NO,'Pendiente'::text
+recibo_items,venta_id,text,YES,null
+recibo_items,creado_en,timestamp with time zone,NO,now()
+ventas,id,uuid,NO,gen_random_uuid()
+ventas,numero_venta,text,NO,null
+ventas,propietario_id,uuid,YES,null
+ventas,cliente_nombre,text,NO,'Consumidor Final'::text
+ventas,cliente_identificacion,text,YES,null
+ventas,items,jsonb,NO,'[]'::jsonb
+ventas,subtotal,numeric,NO,0
+ventas,descuento,numeric,NO,0
+ventas,impuesto,numeric,NO,0
+ventas,total,numeric,NO,0
+ventas,metodo_pago,text,NO,'Efectivo'::text
+ventas,estado_pago,text,NO,'Pagada'::text
+ventas,notas,text,YES,null
+ventas,creado_en,timestamp with time zone,NO,now()
+ventas,clinica_id,uuid,YES,null
+ventas,pagado,numeric,YES,0
+ventas,saldo,numeric,YES,0
+ventas,entrega_estado,text,YES,'No aplica'::text
+ventas,turno_id,text,YES,null
+ventas,emisor_json,text,YES,null
+ventas,numero_factura,text,YES,null
+ventas,mascota_nombre,text,YES,null
+ventas,items_json,text,YES,null
+ventas,estado,text,YES,null
+ventas,efectivo_recibido,numeric,YES,null
+ventas,cambio,numeric,YES,null
+ventas,subtotal_0,numeric,NO,0
+ventas,subtotal_gravado,numeric,NO,0
+ventas,iva_total,numeric,NO,0

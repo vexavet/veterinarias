@@ -6,16 +6,19 @@ function viewFacturacion(){
   const cfg = vxCfg();
   const ingresos = state.movimientosCaja.filter(m => m.tipo === "Ingreso").reduce((s,m) => s + Number(m.monto||0), 0);
   const egresos = state.movimientosCaja.filter(m => m.tipo === "Egreso").reduce((s,m) => s + Number(m.monto||0), 0);
-  const porCobrar = state.ventas.filter(v => v.estado === "Pendiente de pago").reduce((s,v) => s + Number(v.saldo || 0), 0);
+  const porCobrar = state.ventas.filter(v => vxEstadoVenta(v) === "Pendiente de pago").reduce((s,v) => s + Number(v.saldo || 0), 0);
   const turno = vxTurnoActivo();
   const turnos = (state.turnos || []).slice(0, 8);
   const puedeEntregar = vxUsuarioAutorizadoCaja();
 
-  const estadoBadge = v => v.estado === "Pendiente de pago"
-    ? `<span class="badge b-warn">Saldo ${money(v.saldo)}</span>`
-    : v.estado === "Devuelta" ? `<span class="badge b-err">Devuelta</span>`
-    : `<span class="badge b-ok">Pagada</span>`;
-
+  const estadoBadge = v => {
+    const est = vxEstadoVenta(v);
+    return est === "Pendiente de pago"
+      ? `<span class="badge b-warn">Saldo ${money(v.saldo)}</span>`
+      : est === "Devuelta" ? `<span class="badge b-err">Devuelta</span>`
+      : `<span class="badge b-ok">Pagada</span>`;
+  };
+  
   const entregaCelda = v => {
     const e = v.entrega_estado || "No aplica";
     if (e === "Pendiente"){
@@ -64,21 +67,26 @@ function viewFacturacion(){
           <thead><tr><th>Nº Factura</th><th>Fecha</th><th>Cliente / Mascota</th><th>Pago</th><th>Total</th><th>Estado</th>${cfg.confirmacion_entrega ? "<th>Entrega</th>" : ""}<th></th></tr></thead>
           <tbody>
             ${state.ventas.map(v => {
-              let items = []; try { items = JSON.parse(v.items_json || "[]"); } catch {}
+              const items = vxItemsVenta(v);
+              const est = vxEstadoVenta(v);
+              const dg = vxDesgloseVenta(v);
               const pendiente = v.entrega_estado === "Pendiente";
               return `<tr>
               <td style="white-space:nowrap"><strong>${esc(vxNumeroDe(v))}</strong></td>
               <td style="white-space:nowrap">${fechaHora(v.creado_en)}</td>
               <td>${esc(v.cliente_nombre)} ${v.mascota_nombre ? `<span style="color:#64748b">(${esc(v.mascota_nombre)})</span>` : ""}</td>
               <td><span class="badge b-gray">${esc(v.metodo_pago)}</span></td>
-              <td><strong>${money(v.total)}</strong></td>
+              <td style="white-space:nowrap">
+                <strong>${money(v.total)}</strong>
+                <div style="font-size:.71rem;color:#64748b">0%: ${money(dg.subtotal0)} · Grav: ${money(dg.subtotalGrav)} · IVA: ${money(dg.ivaTotal)}</div>
+              </td>
               <td>${estadoBadge(v)}</td>
               ${cfg.confirmacion_entrega ? `<td>${entregaCelda(v)}</td>` : ""}
               <td><div class="fila" style="gap:4px;flex-wrap:wrap">
                 <button class="btn sm" title="Imprimir" onclick="vxImprimirRecibo('${v.id}')"><i data-lucide="printer"></i></button>
-                ${v.estado === "Pendiente de pago" ? `<button class="btn sm pri" onclick="openAbonoModal('${v.id}')">Abonar</button>` : ""}
+                ${est === "Pendiente de pago" ? `<button class="btn sm pri" onclick="openAbonoModal('${v.id}')">Abonar</button>` : ""}
                 ${pendiente && puedeEntregar ? `<button class="btn sm pri" onclick="vxConfirmarEntrega('${v.id}')">Entregar</button>` : ""}
-                ${v.estado !== "Devuelta" && puedeEntregar && (pendiente || vxVentaTieneProductos(items)) ? `<button class="btn sm pel" onclick="vxDevolverVenta('${v.id}')">Devolver</button>` : ""}
+                ${est !== "Devuelta" && puedeEntregar && (pendiente || vxVentaTieneProductos(items)) ? `<button class="btn sm pel" onclick="vxDevolverVenta('${v.id}')">Devolver</button>` : ""}
               </div></td>
             </tr>`; }).join("") || `<tr><td colspan="${cfg.confirmacion_entrega ? 8 : 7}" style="text-align:center;color:#64748b;padding:22px">Sin facturas emitidas aún.</td></tr>`}
           </tbody>
