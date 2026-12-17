@@ -1,6 +1,8 @@
 /* ============ LÓGICA INTERACTIVA DE LOCALIZACIÓN, MAPA Y SERVICIOS ============ */
 const clinicMapInstances = {};
 
+let clLocDocBound = false;
+
 /* Plus Code (Open Location Code) de 10 dígitos a partir de coordenadas */
 function plusCodeFull(lat, lng){
   const A = "23456789CFGHJMPQRVWX";
@@ -571,10 +573,20 @@ async function initClinicLocationAndServices(prefix, { logoUrl = "", disabled = 
     espList.onchange = updateEspSummary;
   }
 
-  document.addEventListener("click", e => {
+  /*document.addEventListener("click", e => {
     if (servDd && !servDd.hidden && !e.target.closest(`#${prefix}-serv-ms`)) servDd.hidden = true;
     if (espDd && !espDd.hidden && !e.target.closest(`#${prefix}-esp-ms`)) espDd.hidden = true;
-  });
+  });*/
+
+  if (!clLocDocBound){
+    clLocDocBound = true;
+    document.addEventListener("click", e => {
+      document.querySelectorAll('[id$="-serv-dd"]:not([hidden]), [id$="-esp-dd"]:not([hidden])').forEach(dd => {
+        const wrap = dd.closest(".cl-ms-wrap");
+        if (!wrap || !wrap.contains(e.target)) dd.hidden = true;
+      });
+    });
+  }
 }
 
 function extractLocationAndServicesFromForm(formEl){

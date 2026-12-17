@@ -2,8 +2,8 @@
 
 > **Instrucciones para Claude:** Este es un snapshot automático de mi proyecto. Úsalo como contexto base: asume que refleja el estado real del código. Si necesitas ver el contenido de algún archivo específico, pídemelo antes de suponer. Luego realiza la tarea que te indique abajo respetando el stack y las convenciones existentes.
 
-- **Proyecto:** `veterinarias`
-- **Generado:** 2026-12-09 10:46
+- **Proyecto:** `kingdog`
+- **Generado:** 2026-12-17 09:26
 - **Sistema:** win32
 
 ## Stack y configuración
@@ -13,7 +13,6 @@ _No se detectaron archivos de configuración conocidos._
 ## Estructura de archivos
 
 ```
-assets/
 css/
   base.css
   clinic-form.css
@@ -24,9 +23,11 @@ css/
 js/
   components/
     clinic-agenda.js
+    clinic-fiscal.js
     clinic-location.js
     clinic-profiles.js
     clinic-tabs.js
+    clinic-ventas.js
   config/
     catalogs.js
     config.js
@@ -42,11 +43,13 @@ js/
     state.js
     sync.js
     ui.js
+    user-menu.js
   modules/
     agenda-solicitudes.js
     agenda.js
     auditoria.js
     configuracion.js
+    consulta-modal.js
     dashboard.js
     facturacion.js
     historia-clinica.js
@@ -65,12 +68,14 @@ js/
     superadmin.js
     usuarios.js
   pages/
+    carnet-preview.js
     portada.js
   services/
     agenda-rules.js
     maps.js
     nfc.js
     phone-intl.js
+    ventas-rules.js
   main.js
 respaldo_index/
   index.html
@@ -82,14 +87,14 @@ project_state.py
 
 ## Estadísticas
 
-**Archivos por extensión:** .js: 44, .css: 6, .html: 2, .md: 1, .py: 1, .sql: 1
+**Archivos por extensión:** .js: 50, .css: 6, .html: 2, .md: 1, .py: 1, .sql: 1
 
 **Archivos más grandes:**
 - respaldo_index\index.html (347.3 KB)
 - respaldo_index\schema.sql (68.5 KB)
+- js\services\ventas-rules.js (34.7 KB)
 - js\components\clinic-location.js (27.3 KB)
-- js\modules\historia-clinica.js (24.8 KB)
-- js\components\clinic-tabs.js (22.3 KB)
+- js\modules\historia-clinica.js (25.2 KB)
 
 ## Estado de git
 
@@ -97,7 +102,7 @@ project_state.py
 
 **Remoto:**
 ```
-origin	https://github.com/vexavet/veterinarias.git (fetch)
+origin	https://github.com/vexavet/kingdog.git (fetch)
 ```
 
 **Cambios sin commitear:**
@@ -107,23 +112,26 @@ origin	https://github.com/vexavet/veterinarias.git (fetch)
 
 **Últimos 10 commits:**
 ```
+ec38c0f 2026-12-17 Ing_Cesar_Fernandez: Modificacion de factura
+40459fa 2026-12-16 Ing_Cesar_Fernandez: Actualizacion de POS
+025913b 2026-12-16 Ing_Cesar_Fernandez: Modificacion de Registro de consulta desde barra superior
+5b09304 2026-12-15 Ing_Cesar_Fernandez: Correccion del Carnet Publico de las Mascotas
+ce60d47 2026-12-12 Ing_Cesar_Fernandez: Modificacion de pestana Ventas e Inventario en configuracion
+38d8f9b 2026-12-11 Cesar_Fernandez: Actualiza pestaÃ±a Perfil Fiscal de la configuracion de veterinarias
+4bae81d 2026-12-09 Cesar_Fernandez: Se agrego menu desplegable para perfil
+2402d23 2026-12-09 Cesar_Fernandez: nuevo analisis del estado del proyecto
 ff3f3ae 2026-12-08 Cesar_Fernandez: Agregue_archivo_para estado actual del proyecto
-c9d680a 2026-12-07 Cesar_Fernandez: agenda-cambio de idioma ingles a español
-aa5c9ab 2026-12-07 Cesar_Fernandez: Modificacion de la pestaña Agenda y Disponibilidad
-5041c17 2026-12-03 Cesar_Fernandez: update-agenda registro a base de datos
-8661272 2026-12-02 Cesar_Fernandez: update-agenda-configuracion
-3bacece 2026-12-02 Cesar_Fernandez: eliminar carpettas innecesria
-7c01bb3 2026-12-02 Cesar_Fernandez: actualizacion_estructura_plataforma
-410aa59 2026-12-01 Cesar_Fernandez: update-veterinaria-dividido
-368058f 2026-12-01 Ing_Cesar_Fernandez: update-roles y usuarios
-4d02722 2026-11-30 Ing_Cesar_Fernandez: update-interfaces de configuracion
+c9d680a 2026-12-07 Cesar_Fernandez: agenda-cambio de idioma ingles a espaÃ±ol
 ```
 
 ## TODO / FIXME en el código
 
-- `PROJECT_STATE.md:121` ## TODO / FIXME en el código
-- `PROJECT_STATE.md:123` - `project_state.py:42` MARKERS = ("TODO", "FIXME", "HACK", "XXX")
-- `PROJECT_STATE.md:124` - `project_state.py:218` sec.append("## TODO / FIXME en el código\n\n" + todo_section(root))
+- `PROJECT_STATE.md:122` ## TODO / FIXME en el código
+- `PROJECT_STATE.md:124` - `PROJECT_STATE.md:121` ## TODO / FIXME en el código
+- `PROJECT_STATE.md:125` - `PROJECT_STATE.md:123` - `project_state.py:42` MARKERS = ("TODO", "FIXME", "HACK", "XXX")
+- `PROJECT_STATE.md:126` - `PROJECT_STATE.md:124` - `project_state.py:218` sec.append("## TODO / FIXME en el código\n\n" + todo_section(root))
+- `PROJECT_STATE.md:127` - `project_state.py:42` MARKERS = ("TODO", "FIXME", "HACK", "XXX")
+- `PROJECT_STATE.md:128` - `project_state.py:218` sec.append("## TODO / FIXME en el código\n\n" + todo_section(root))
 - `project_state.py:42` MARKERS = ("TODO", "FIXME", "HACK", "XXX")
 - `project_state.py:218` sec.append("## TODO / FIXME en el código\n\n" + todo_section(root))
 

@@ -389,8 +389,7 @@ function renderClinicTabPanelsHTML({ prefix, data, ov, logoUrl, dis = "", includ
       ${renderFiscalTabHTML({ data, ov, dis, imp: { moneda: monedaVal, regimen: regFiscalVal, nombre: impNomVal, pct: impPctVal } })}
     </div>
 
-      
-    </div>
+    
 
     <!-- PESTAÑA 5: VENTAS E INVENTARIO -->
     <div data-${prefix}-panel="ventas" ${show("ventas")}>
