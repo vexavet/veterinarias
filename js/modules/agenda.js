@@ -48,6 +48,132 @@ async function sincronizarEstadoConsultorios(){
   return cambios.length > 0;
 }
 
+/* ---------- Diálogo de confirmación propio (apilable sobre #dlg-saas) ---------- */
+function ensureAgConfirmStyles(){
+  if (document.getElementById("ag-confirm-styles")) return;
+  const st = document.createElement("style");
+  st.id = "ag-confirm-styles";
+  st.textContent = `
+    dialog#dlg-ag-confirm{
+      margin:auto;
+      padding:0;
+      border:0;
+      border-radius:14px;
+      width:min(420px, calc(100% - 32px));
+      background:#fff;
+      color:#0f172a;
+      box-shadow:0 24px 60px rgba(15,23,42,.28);
+      overflow:hidden;
+    }
+    dialog#dlg-ag-confirm::backdrop{
+      background:rgba(15,23,42,.48);
+    }
+    dialog#dlg-ag-confirm .vx-cfm-head{
+      padding:16px 20px 8px;
+      font-weight:700;
+      font-size:1rem;
+    }
+    dialog#dlg-ag-confirm .vx-cfm-body{
+      padding:0 20px 14px;
+      font-size:.9rem;
+      line-height:1.45;
+      color:var(--saas-muted, #475569);
+    }
+    dialog#dlg-ag-confirm .vx-cfm-err{
+      margin:0 20px 12px;
+      padding:8px 10px;
+      border-radius:8px;
+      background:#fef2f2;
+      border:1px solid #fecaca;
+      color:#b91c1c;
+      font-size:.82rem;
+    }
+    dialog#dlg-ag-confirm .vx-cfm-err[hidden]{
+      display:none;
+    }
+    dialog#dlg-ag-confirm .vx-cfm-foot{
+      padding:12px 20px 16px;
+      display:flex;
+      justify-content:flex-end;
+      gap:8px;
+      flex-wrap:wrap;
+      background:#f8fafc;
+      border-top:1px solid #e2e8f0;
+    }
+  `;
+  document.head.appendChild(st);
+}
+
+function openAgConfirm({ title, message, confirmText = "Eliminar", confirmClass = "btn pel", busyText = "Procesando…", onConfirm }){
+  ensureAgConfirmStyles();
+  let d = document.getElementById("dlg-ag-confirm");
+  if (!d){
+    d = document.createElement("dialog");
+    d.id = "dlg-ag-confirm";
+    d.innerHTML = `
+      <div class="vx-cfm-head"></div>
+      <div class="vx-cfm-body"></div>
+      <div class="vx-cfm-err" hidden></div>
+      <div class="vx-cfm-foot">
+        <button type="button" class="btn" data-act="cancel">Cancelar</button>
+        <button type="button" data-act="ok"></button>
+      </div>
+    `;
+    document.body.appendChild(d);
+  }
+
+  const head = d.querySelector(".vx-cfm-head");
+  const body = d.querySelector(".vx-cfm-body");
+  const errBox = d.querySelector(".vx-cfm-err");
+  const btnCancel = d.querySelector('[data-act="cancel"]');
+  const btnOk = d.querySelector('[data-act="ok"]');
+
+  head.textContent = title || "Confirmar acción";
+  body.textContent = message || "";
+  errBox.hidden = true;
+  errBox.textContent = "";
+  btnOk.className = confirmClass;
+  btnOk.textContent = confirmText;
+
+  let busy = false;
+  const setBusy = flag => {
+    busy = flag;
+    btnCancel.disabled = flag;
+    btnOk.disabled = flag;
+    btnOk.textContent = flag ? busyText : confirmText;
+  };
+
+  d.oncancel = e => { if (busy) e.preventDefault(); };
+  d.onclick = e => {
+    if (busy || e.target !== d) return;
+    const r = d.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!inside) d.close();
+  };
+  btnCancel.onclick = () => { if (!busy) d.close(); };
+
+  btnOk.onclick = async () => {
+    if (busy) return;
+    errBox.hidden = true;
+    errBox.textContent = "";
+    setBusy(true);
+    try {
+      await onConfirm();
+      setBusy(false);
+      if (d.open) d.close();
+    } catch (err){
+      setBusy(false);
+      const msg = err?.message || "No se pudo completar la acción.";
+      errBox.textContent = msg;
+      errBox.hidden = false;
+      toast(msg, true);
+    }
+  };
+
+  if (!d.open) d.showModal();
+  btnCancel.focus();
+}
+
 /* ---------- Vista principal ---------- */
 function viewAgenda(){
   const todayStr = hoy();
@@ -345,16 +471,36 @@ async function delConsultorio(id){
     toast("No se puede eliminar un consultorio que está ocupado.", true);
     return;
   }
-  if (!confirm(`¿Eliminar el consultorio "${cons.nombre}"?`)) return;
-  try {
-    await db.remove("consultorios", id);
-    await syncAllData();
-    renderSaas();
-    renderConsultorioModalList();
-    toast("Consultorio eliminado.");
-  } catch (err){
-    toast("No se pudo eliminar el consultorio: " + (err?.message || "error"), true);
-  }
+  openAgConfirm({
+    title: "Eliminar consultorio",
+    message: `¿Seguro que deseas eliminar el consultorio "${cons.nombre}"? Esta acción no se puede deshacer.`,
+    confirmText: "Eliminar",
+    confirmClass: "btn pel",
+    busyText: "Eliminando…",
+    onConfirm: async () => {
+      const actual = state.consultorios.find(r => String(r.id) === String(id));
+      if (!actual){
+        throw new Error("Este consultorio ya no existe.");
+      }
+      if (consultorioEstaOcupado(actual)){
+        renderConsultorioModalList();
+        throw new Error("No se puede eliminar un consultorio que está ocupado.");
+      }
+      try {
+        await db.remove("consultorios", id);
+      } catch (err){
+        throw new Error("No se pudo eliminar el consultorio: " + (err?.message || "error"));
+      }
+      try {
+        await syncAllData();
+        renderSaas();
+        renderConsultorioModalList();
+        toast("Consultorio eliminado.");
+      } catch (refreshErr){
+        toast("El consultorio se eliminó, pero no se pudo actualizar la lista: " + (refreshErr?.message || "error"), true);
+      }
+    }
+  });
 }
 
 /* ---------- Modal de Citas con selector buscable de Consultorio / Sala ---------- */
@@ -731,15 +877,32 @@ function openCitaModal(id = null, defaultStart = ""){
 }
 
 async function eliminarCita(id){
-  if (!confirm("¿Eliminar esta cita?")) return;
-  try {
-    await db.remove("citas", id);
-    closeModal();
-    await syncAllData();
-    await sincronizarEstadoConsultorios();
-    renderSaas();
-    toast("Cita eliminada.");
-  } catch (err){
-    toast("No se pudo eliminar la cita: " + (err?.message || "error"), true);
-  }
+  const cita = state.citas.find(x => String(x.id) === String(id));
+  const descPaciente = cita?.mascota_nombre ? ` de "${cita.mascota_nombre}"` : "";
+  const rawLocal = cita?.fecha_inicio ? toClinicDateTimeLocal(cita.fecha_inicio) : "";
+  const descFecha = rawLocal ? ` (${rawLocal.replace("T", " ")})` : "";
+
+  openAgConfirm({
+    title: "Eliminar cita",
+    message: `¿Seguro que deseas eliminar la cita${descPaciente}${descFecha}? Esta acción no se puede deshacer.`,
+    confirmText: "Eliminar",
+    confirmClass: "btn pel",
+    busyText: "Eliminando…",
+    onConfirm: async () => {
+      try {
+        await db.remove("citas", id);
+      } catch (err){
+        throw new Error("No se pudo eliminar la cita: " + (err?.message || "error"));
+      }
+      try {
+        closeModal();
+        await syncAllData();
+        await sincronizarEstadoConsultorios();
+        renderSaas();
+        toast("Cita eliminada.");
+      } catch (refreshErr){
+        toast("La cita se eliminó, pero no se pudo actualizar la agenda: " + (refreshErr?.message || "error"), true);
+      }
+    }
+  });
 }
