@@ -26,6 +26,7 @@ const state = {
   procedimientos: [],
   procMascota: [],
   hospitalizaciones: [],
+  jaulasHospitalizacion: [],
   kardex: [],
   productos: [],
   proveedores: [],

@@ -104,7 +104,7 @@ async function syncAllData(){
   }
   applyCustomAppearance();
 
-  const [
+  /*const [
     mascotas, propietarios, consultas, vacunas, desparasitaciones,
     cirugias, examenes, medicacion, documentos, citas,
     consultorios, solicitudes, procedimientos, procMascota,
@@ -127,6 +127,49 @@ async function syncAllData(){
     db.list("procedimientos", "nombre", true),
     db.list("procedimientos_mascota", "fecha", false),
     db.list("hospitalizaciones", "fecha_ingreso", false),
+    db.list("kardex_hospitalizacion", "creado_en", false),
+    db.list("productos", "nombre", true),
+    db.list("proveedores", "nombre", true),
+    db.list("movimientos_inventario", "creado_en", false),
+    db.list("movimientos_caja", "creado_en", false),
+    db.list("planes_afiliados", "fecha_vencimiento", true),
+    db.list("ventas", "creado_en", false),
+    db.list("notificaciones", "creado_en", false),
+    db.list("campanas_marketing", "creado_en", false),
+    (async () => {
+      if (isSuperAdmin()){
+        const { data, error } = await sb.from("perfiles").select("*").or(`clinica_id.eq.${activeClinicaId()},rol.eq.${ROL_SUPER}`).order("creado_en", {ascending: true});
+        if (!error && data) return data;
+      }
+      return db.list("perfiles", "creado_en", true);
+    })(),
+    db.list("registro_actividad", "creado_en", false)
+  ]);*/
+
+  const [
+    mascotas, propietarios, consultas, vacunas, desparasitaciones,
+    cirugias, examenes, medicacion, documentos, citas,
+    consultorios, solicitudes, procedimientos, procMascota,
+    hospitalizaciones, jaulasHospitalizacion, kardex, productos, proveedores,
+    movimientos, movimientosCaja, planesAfiliados, ventas,
+    notificaciones, campanas, perfiles, actividad
+  ] = await Promise.all([
+    db.list("mascotas", "nombre", true),
+    db.list("propietarios", "nombre", true),
+    db.list("consultas", "fecha", false),
+    db.list("vacunas", "fecha", false),
+    db.list("desparasitaciones", "fecha", false),
+    db.list("cirugias", "fecha", false),
+    db.list("examenes", "fecha", false),
+    db.list("medicacion", "fecha_inicio", false),
+    db.list("documentos_clinicos", "fecha", false),
+    db.list("citas", "fecha_inicio", true),
+    db.list("consultorios", "nombre", true),
+    db.list("solicitudes_tareas", "creado_en", false),
+    db.list("procedimientos", "nombre", true),
+    db.list("procedimientos_mascota", "fecha", false),
+    db.list("hospitalizaciones", "fecha_ingreso", false),
+    db.list("jaulas_hospitalizacion", "nombre", true),
     db.list("kardex_hospitalizacion", "creado_en", false),
     db.list("productos", "nombre", true),
     db.list("proveedores", "nombre", true),
@@ -180,6 +223,7 @@ async function syncAllData(){
   state.procedimientos = procedimientos;
   state.procMascota = procMascota;
   state.hospitalizaciones = hospitalizaciones;
+  state.jaulasHospitalizacion = jaulasHospitalizacion;
   state.kardex = kardex;
   state.productos = productos;
   state.proveedores = proveedores;
