@@ -174,6 +174,40 @@ function openAgConfirm({ title, message, confirmText = "Eliminar", confirmClass 
   btnCancel.focus();
 }
 
+const AG_SERVICIO_COLORES = {
+  "consulta": "#0d9488",
+  "consulta general": "#0d9488",
+  "vacunacion": "#2563eb",
+  "cirugia": "#dc2626",
+  "peluqueria": "#d97706",
+  "peluqueria/grooming": "#d97706",
+  "grooming": "#d97706",
+  "control": "#7c3aed",
+  "emergencia": "#be123c",
+  "urgencias": "#be123c",
+  "urgencias 24h": "#be123c",
+  "atencion a domicilio": "#0891b2",
+  "laboratorio": "#4f46e5",
+  "desparasitacion": "#16a34a",
+  "imagenologia / ecografia": "#9333ea",
+  "imagenologia": "#9333ea"
+};
+const AG_PALETA_EXTRA = ["#0d9488", "#2563eb", "#7c3aed", "#d97706", "#0891b2", "#4f46e5", "#16a34a", "#db2777", "#ea580c", "#475569"];
+
+function agColorServicio(tipo){
+  const key = typeof agNormBusqueda === "function"
+    ? agNormBusqueda(tipo)
+    : String(tipo || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+  if (!key) return "#0d9488";
+  if (AG_SERVICIO_COLORES[key]) return AG_SERVICIO_COLORES[key];
+  let hash = 0;
+  for (let i = 0; i < key.length; i++){
+    hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
+  }
+  return AG_PALETA_EXTRA[Math.abs(hash) % AG_PALETA_EXTRA.length];
+}
+
+
 /* ---------- Vista principal ---------- */
 function viewAgenda(){
   const todayStr = hoy();
@@ -245,8 +279,8 @@ function viewAgenda(){
   const calEl = $("fc-calendar");
   if (calEl && window.FullCalendar){
     if (fcInstance) fcInstance.destroy();
-    const colorMap = { Consulta: "#0d9488", Vacunación: "#2563eb", Cirugía: "#dc2626", Peluquería: "#d97706", Control: "#7c3aed" };
-   /* fcInstance = new FullCalendar.Calendar(calEl, {
+   /* const colorMap = { Consulta: "#0d9488", Vacunación: "#2563eb", Cirugía: "#dc2626", Peluquería: "#d97706", Control: "#7c3aed" };
+    fcInstance = new FullCalendar.Calendar(calEl, {
       initialView: "timeGridWeek",
       locale: "es",
       headerToolbar: { left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,timeGridDay" },
@@ -289,13 +323,22 @@ function viewAgenda(){
         const dtFin = (dtFinDB && !isNaN(dtFinDB) && dtFinDB > dtIni)
           ? dtFinDB
           : (!isNaN(dtIni) ? new Date(dtIni.getTime() + agDuracionMin(c.tipo_servicio) * 60000) : null);
-        return {
+        /*return {
           id: c.id,
           title: `${c.mascota_nombre || "Paciente"} · ${c.tipo_servicio}`,
           start: !isNaN(dtIni) ? toClinicDateTimeLocal(dtIni) : "",
           end: (dtFin && !isNaN(dtFin)) ? toClinicDateTimeLocal(dtFin) : undefined,
           backgroundColor: colorMap[c.tipo_servicio] || "#0d9488",
           borderColor: colorMap[c.tipo_servicio] || "#0d9488"
+        };*/
+        const evColor = agColorServicio(c.tipo_servicio);
+        return {
+          id: c.id,
+          title: `${c.mascota_nombre || "Paciente"} · ${c.tipo_servicio}`,
+          start: !isNaN(dtIni) ? toClinicDateTimeLocal(dtIni) : "",
+          end: (dtFin && !isNaN(dtFin)) ? toClinicDateTimeLocal(dtFin) : undefined,
+          backgroundColor: evColor,
+          borderColor: evColor
         };
       }),
       dateClick: info => {
@@ -503,18 +546,115 @@ async function delConsultorio(id){
   });
 }
 
-/* ---------- Modal de Citas con selector buscable de Consultorio / Sala ---------- */
-function openCitaModal(id = null, defaultStart = ""){
-  /*const c = id ? state.citas.find(x => String(x.id) === String(id)) : null;
-  if (!agAntesDeAbrirCita(c)) return;
-  const startVal = c?.fecha_inicio ? c.fecha_inicio.slice(0,16) : (defaultStart || agInicioPorDefecto());*/
+/* ---------- Modal de Citas (diseño con pestañas: Paciente Registrado / Nuevo Paciente) ----------
+   Depende de consulta-modal.js: cqNorm, cqDigits, cqParseEdad, cqBuscarPropietario, cqEspecies */
+let ct = { modo: "existente", petId: null, sexo: "Macho" };
 
+function ctPintarPaciente(){
+  const m = (state.mascotas || []).find(x => String(x.id) === String(ct.petId));
+  const card = $("ct-card"), q = $("ct-q");
+  if (!m){ card.hidden = true; q.parentElement.hidden = false; return; }
+  q.parentElement.hidden = true;
+  card.hidden = false;
+  card.innerHTML = `
+    <div class="cq-card-ava">${esc((m.nombre || "?")[0].toUpperCase())}</div>
+    <div class="cq-card-info">
+      <strong>${esc(m.nombre)}</strong>
+      <span>${esc([m.especie, m.raza].filter(Boolean).join(" · "))}${m.sexo ? ` · ${esc(m.sexo)}` : ""}</span>
+      <span>Propietario: ${esc(m.duenio_nombre || "—")}${m.duenio_telefono ? ` · ${esc(m.duenio_telefono)}` : ""}</span>
+      ${m.notas ? `<span class="cq-alerta">⚠ ${esc(m.notas)}</span>` : ""}
+    </div>
+    <button type="button" class="btn sm" data-ct-cambiar>Cambiar</button>`;
+}
+
+function ctCambiarModo(modo){
+  ct.modo = modo;
+  document.querySelectorAll(".ct-tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.ctModo === modo)));
+  $("ct-existente").hidden = modo !== "existente";
+  $("ct-nuevo").hidden = modo !== "nuevo";
+  $("ct-aviso").hidden = modo !== "nuevo";
+  $("ct-t1").textContent = modo === "nuevo" ? "1. Datos de la Mascota Nueva y Tutor" : "1. Paciente";
+  setTimeout(() => (modo === "nuevo" ? $("ct-n-nombre") : $("ct-q"))?.focus(), 30);
+}
+
+function ctEnlazarPaciente(){
+  const dlg = $("dlg-saas");
+
+  const tabs = dlg.querySelector(".ct-tabs");
+  if (tabs) tabs.onclick = e => {
+    const b = e.target.closest("[data-ct-modo]");
+    if (b) ctCambiarModo(b.dataset.ctModo);
+  };
+  dlg.querySelectorAll("[data-ct-sexo]").forEach(b => b.onclick = () => {
+    ct.sexo = b.dataset.ctSexo;
+    dlg.querySelectorAll("[data-ct-sexo]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  });
+
+  /* Edad / fecha de nacimiento con ayuda en vivo */
+  const edad = $("ct-n-edad");
+  if (edad) edad.oninput = () => {
+    const r = cqParseEdad(edad.value);
+    const h = $("ct-edad-help");
+    h.className = "cq-help" + (r?.error ? " err" : "");
+    h.textContent = !r ? "" : r.error || r.label;
+  };
+
+  /* Aviso de propietario existente */
+  const avisoProp = () => {
+    const p = cqBuscarPropietario({ nombre: $("ct-n-prop").value, telefono: $("ct-phone-input")?.value, identificacion: $("ct-n-ident").value });
+    $("ct-prop-help").textContent = p && $("ct-n-prop").value.trim() ? `Propietario ya registrado: se usará ${p.nombre}.` : "";
+  };
+  ["ct-n-prop", "ct-n-ident", "ct-phone-input"].forEach(id => $(id)?.addEventListener("input", avisoProp));
+
+  /* Buscador de paciente registrado */
+  const q = $("ct-q"), res = $("ct-results");
+  let activo = -1;
+  const pintarResultados = () => {
+    const t = cqNorm(q.value);
+    if (!t){ res.hidden = true; res.innerHTML = ""; return; }
+    const hallados = (state.mascotas || []).filter(m =>
+      cqNorm([m.nombre, m.duenio_nombre, m.microchip].join(" ")).includes(t)).slice(0, 8);
+    activo = hallados.length ? 0 : -1;
+    res.innerHTML = hallados.map((m, i) => `
+      <button type="button" role="option" class="cq-res ${i === 0 ? "on" : ""}" data-id="${esc(m.id)}">
+        <strong>${esc(m.nombre)}</strong>
+        <span>${esc([m.especie, m.raza].filter(Boolean).join(" · "))} — ${esc(m.duenio_nombre || "sin propietario")}</span>
+      </button>`).join("") || `<div class="cq-sin">Sin resultados. Puedes registrarlo en «Nuevo Paciente».</div>`;
+    res.hidden = false;
+  };
+  const elegir = id => { ct.petId = String(id); res.hidden = true; q.value = ""; ctPintarPaciente(); };
+  q.oninput = pintarResultados;
+  q.onfocus = pintarResultados;
+  q.onkeydown = e => {
+    const items = [...res.querySelectorAll(".cq-res")];
+    if (!items.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp"){
+      e.preventDefault();
+      activo = (activo + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items.forEach((b, i) => b.classList.toggle("on", i === activo));
+      items[activo].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter"){
+      e.preventDefault();
+      elegir(items[Math.max(0, activo)].dataset.id);
+    } else if (e.key === "Escape" && !res.hidden){
+      e.preventDefault(); e.stopPropagation(); res.hidden = true;
+    }
+  };
+  res.onclick = e => { const b = e.target.closest(".cq-res"); if (b) elegir(b.dataset.id); };
+  $("ct-card").onclick = e => {
+    if (e.target.closest("[data-ct-cambiar]")){ ct.petId = null; ctPintarPaciente(); q.focus(); }
+  };
+  dlg.addEventListener("click", e => {
+    if (!res.hidden && !e.target.closest(".cq-search")) res.hidden = true;
+  });
+}
+
+function openCitaModal(id = null, defaultStart = ""){
   const c = id ? state.citas.find(x => String(x.id) === String(id)) : null;
   if (!agAntesDeAbrirCita(c)) return false;
   const startVal = c?.fecha_inicio
     ? toClinicDateTimeLocal(c.fecha_inicio)
     : (defaultStart || agInicioPorDefecto());
-
 
   const consultorios = state.consultorios || [];
   const mostrarBuscador = consultorios.length > 5;
@@ -522,63 +662,137 @@ function openCitaModal(id = null, defaultStart = ""){
   const textoInicial = inicialCons
     ? inicialCons
     : (consultorios.length ? "Seleccionar consultorio…" : "Primero crea un consultorio");
+  const especies = cqEspecies();
+  const editando = Boolean(c);
+  const petInicial = c && (state.mascotas || []).some(m => String(m.id) === String(c.mascota_id)) ? String(c.mascota_id) : null;
+  ct = { modo: "existente", petId: petInicial, sexo: "Macho" };
 
   openModal({
     title: c ? "Editar / Gestionar Cita" : "Programar Nueva Cita",
-    size: "wide",
+    size: "xl",
     bodyHTML: `
-      <form id="f-cita" class="form-grid">
-        <div>
-          <label>Paciente (Mascota) *</label>
-          <select name="mascota_id" id="cita-pet" required>
-            <option value="">Seleccionar mascota…</option>
-            ${state.mascotas.map(m => `<option value="${m.id}" data-nombre="${esc(m.nombre||"")}" data-duenio="${esc(m.duenio_nombre||"")}" data-tel="${esc(m.duenio_telefono||"")}" ${String(c?.mascota_id)===String(m.id)?"selected":""}>${esc(m.nombre)} (${esc(m.duenio_nombre||"Sin dueño")})</option>`).join("")}
-          </select>
-        </div>
-        <div>
-          <label>Tipo de Servicio *</label>
-          <select name="tipo_servicio">
-            ${AGENDA_TIPOS_CITA.map(s => `<option ${c?.tipo_servicio===s?"selected":""}>${s}</option>`).join("")}
-          </select>
-        </div>
-        <div><label>Fecha y Hora Inicio *</label><input type="datetime-local" name="fecha_inicio" value="${startVal}" required><div id="cita-info" class="cl-field-help"></div></div>
-        <div>
-          <label>Estado de la Cita</label>
-          <select name="estado">
-            ${["Confirmada","En sala de espera","En consulta","Completada","Cancelada"].map(s => `<option ${c?.estado===s?"selected":""}>${s}</option>`).join("")}
-          </select>
-        </div>
-        <div>
-          <label>Veterinario Asignado</label>
-          <select name="veterinario">
-            ${agVeterinariosOptionsHTML(c?.veterinario)}
-          </select>
-        </div>
-        <div>
-          <label>Consultorio / Sala *</label>
-          <div id="cons-dd-wrap" class="cl-ms-wrap" style="position:relative">
-            <input type="hidden" name="consultorio" id="cita-consultorio-val" value="${esc(inicialCons)}">
-            <button type="button" id="cons-dd-trigger" class="cl-ms-trigger" aria-haspopup="listbox" aria-expanded="false" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;${consultorios.length ? "" : "color:#94a3b8;"}">
-              <span id="cons-dd-label" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${!inicialCons ? "color:#64748b;" : ""}">${esc(textoInicial)}</span>
-              <i data-lucide="chevron-down" style="width:16px;height:16px;color:#64748b;flex-shrink:0"></i>
-            </button>
-            <div id="cons-dd-menu" class="cl-ms-dropdown" hidden style="position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:40;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,.14);padding:8px;display:grid;gap:6px">
-              ${mostrarBuscador ? `<input type="search" id="cons-dd-search" placeholder="Buscar consultorio..." autocomplete="off" style="width:100%;box-sizing:border-box">` : ""}
-              <div id="cons-dd-list" role="listbox" style="max-height:210px;overflow-y:auto;display:grid;gap:4px"></div>
+      <p class="cq-sub">${editando ? "Modifica los datos de la cita o cambia su estado" : "Agenda la cita de un paciente existente o ingresa uno nuevo en el acto"}</p>
+
+      ${editando ? "" : `
+      <div class="cq-tabs ct-tabs" role="tablist">
+        <button type="button" role="tab" class="cq-tab ct-tab" data-ct-modo="existente" aria-selected="true">
+          <strong><i data-lucide="search"></i> Paciente Registrado</strong><small>Buscar mascota registrada en el sistema</small>
+        </button>
+        <button type="button" role="tab" class="cq-tab ct-tab" data-ct-modo="nuevo" aria-selected="false">
+          <strong><i data-lucide="paw-print"></i> Nuevo Paciente (Alta Rápida)</strong><small>Registrar nueva mascota y propietario en el acto</small>
+        </button>
+      </div>
+
+      <div class="cq-aviso" id="ct-aviso" hidden>
+        <i data-lucide="lightbulb"></i>
+        <span><strong>Modo Alta Rápida:</strong> el sistema creará simultáneamente la ficha de la mascota, el propietario y la cita en un solo paso.</span>
+      </div>`}
+
+      <form id="f-cita" novalidate>
+        <div class="cq-cols">
+
+          <!-- COLUMNA 1: PACIENTE -->
+          <section class="cq-panel">
+            <h4 id="ct-t1">1. Paciente</h4>
+
+            <div id="ct-existente">
+              <div class="cq-search">
+                <label>Buscar paciente *</label>
+                <input id="ct-q" autocomplete="off" placeholder="Nombre de la mascota, propietario o microchip…">
+                <div class="cq-results" id="ct-results" role="listbox" hidden></div>
+              </div>
+              <div class="cq-card" id="ct-card" hidden></div>
             </div>
-          </div>
-          <div id="cons-dd-msg" class="cl-field-help" style="color:#dc2626"></div>
+
+            <div id="ct-nuevo" hidden>
+              <div class="cq-g2">
+                <div><label>Nombre de la Mascota <b>*</b></label><input id="ct-n-nombre" maxlength="60"></div>
+                <div><label>Especie <b>*</b></label>
+                  <select id="ct-n-especie">${especies.map(e => `<option>${esc(e)}</option>`).join("")}</select></div>
+                <div><label>Raza</label><input id="ct-n-raza" maxlength="60"></div>
+                <div><label>Sexo</label>
+                  <div class="cq-seg" role="group">
+                    <button type="button" data-ct-sexo="Macho" aria-pressed="true">♂ Macho</button>
+                    <button type="button" data-ct-sexo="Hembra" aria-pressed="false">♀ Hembra</button>
+                  </div></div>
+              </div>
+              <div class="cq-mt"><label>Edad / F. Nacimiento</label>
+                <input id="ct-n-edad" placeholder="Ej. 2 años, 8 meses o 12/04/2024" maxlength="40">
+                <div class="cq-help" id="ct-edad-help"></div></div>
+              <div class="cq-mt"><label>Nombre del Propietario <b>*</b></label><input id="ct-n-prop" maxlength="100"></div>
+              <div class="cq-g2 cq-mt">
+                <div><label>Teléfono / WhatsApp <b>*</b></label>${buildPhoneIntlHTML("ct", "")}</div>
+                <div><label>Identificación / Cédula</label><input id="ct-n-ident" inputmode="numeric" maxlength="20"></div>
+              </div>
+              <div class="cq-help" id="ct-prop-help"></div>
+              <div class="cq-mt"><label>Alergias / Notas médicas</label>
+                <textarea id="ct-n-notas" rows="3" maxlength="500" placeholder="Ej. Alérgico a penicilina, ninguna conocida…"></textarea></div>
+            </div>
+          </section>
+
+          <!-- COLUMNA 2: DATOS DE LA CITA -->
+          <section class="cq-panel">
+            <h4>2. Datos de la Cita</h4>
+            <div class="cq-g2">
+              <div>
+                <label>Tipo de Servicio *</label>
+                <select name="tipo_servicio">
+                  ${AGENDA_TIPOS_CITA.map(s => `<option ${c?.tipo_servicio===s?"selected":""}>${s}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label>Estado de la Cita</label>
+                <select name="estado">
+                  ${["Confirmada","En sala de espera","En consulta","Completada","Cancelada"].map(s => `<option ${c?.estado===s?"selected":""}>${s}</option>`).join("")}
+                </select>
+              </div>
+              <div><label>Fecha y Hora Inicio *</label><input type="datetime-local" name="fecha_inicio" value="${startVal}" required><div id="cita-info" class="cl-field-help"></div></div>
+              <div>
+                <label>Veterinario Asignado</label>
+                <select name="veterinario">
+                  ${agVeterinariosOptionsHTML(c?.veterinario)}
+                </select>
+              </div>
+            </div>
+
+            <div class="cq-mt">
+              <label>Consultorio / Sala *</label>
+              <div id="cons-dd-wrap" class="cl-ms-wrap" style="position:relative">
+                <input type="hidden" name="consultorio" id="cita-consultorio-val" value="${esc(inicialCons)}">
+                <button type="button" id="cons-dd-trigger" class="cl-ms-trigger" aria-haspopup="listbox" aria-expanded="false" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;${consultorios.length ? "" : "color:#94a3b8;"}">
+                  <span id="cons-dd-label" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${!inicialCons ? "color:#64748b;" : ""}">${esc(textoInicial)}</span>
+                  <i data-lucide="chevron-down" style="width:16px;height:16px;color:#64748b;flex-shrink:0"></i>
+                </button>
+                <div id="cons-dd-menu" class="cl-ms-dropdown" hidden style="position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:40;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,.14);padding:8px;display:grid;gap:6px">
+                  ${mostrarBuscador ? `<input type="search" id="cons-dd-search" placeholder="Buscar consultorio..." autocomplete="off" style="width:100%;box-sizing:border-box">` : ""}
+                  <div id="cons-dd-list" role="listbox" style="max-height:210px;overflow-y:auto;display:grid;gap:4px"></div>
+                </div>
+              </div>
+              <div id="cons-dd-msg" class="cl-field-help" style="color:#dc2626"></div>
+            </div>
+
+            <div class="cq-mt"><label>Motivo / Notas de la Cita</label>
+              <textarea name="motivo" rows="4" placeholder="Ej. Control general, vacunación, decaimiento…">${esc(c?.motivo || "")}</textarea></div>
+          </section>
         </div>
-        <div class="full"><label>Motivo / Notas de la Cita</label><textarea name="motivo">${esc(c?.motivo || "")}</textarea></div>
       </form>
     `,
     footHTML: `
-      ${c ? `<button type="button" class="btn pel" style="margin-right:auto" onclick="eliminarCita('${c.id}')">Eliminar Cita</button>` : ""}
-      <button type="button" class="btn" onclick="closeModal()">Cancelar</button>
-      <button type="submit" form="f-cita" class="btn pri">Guardar Cita</button>
+      <div class="cq-foot">
+        ${c ? `<button type="button" class="btn pel" onclick="eliminarCita('${c.id}')">Eliminar Cita</button>` : ""}
+        <div class="cq-btns">
+          <button type="button" class="btn" onclick="closeModal()">Cancelar</button>
+          <button type="submit" form="f-cita" class="btn pri" id="ct-guardar"><i data-lucide="save"></i> Guardar Cita</button>
+        </div>
+      </div>
     `
   });
-
+  $("ds-title").innerHTML = `<span class="cq-title"><i data-lucide="calendar-plus"></i> ${c ? "Editar / Gestionar Cita" : "Programar Nueva Cita"}</span>`;
+  if (typeof icons === "function") icons();
+  initPhoneIntlWidget("ct");
+  ctEnlazarPaciente();
+  ctPintarPaciente();
+  if (!editando && !(state.mascotas || []).length) ctCambiarModo("nuevo");
   const form = $("f-cita");
   const consWrap = $("cons-dd-wrap");
   const consTrigger = $("cons-dd-trigger");
@@ -763,9 +977,7 @@ function openCitaModal(id = null, defaultStart = ""){
 
   form.onsubmit = async e => {
     e.preventDefault();
-    const fd = new FormData(e.target);
-    const petSel = $("cita-pet");
-    const opt = petSel.options[petSel.selectedIndex];
+    const fd = new FormData(form);
     const start = fd.get("fecha_inicio");
     const tipo = fd.get("tipo_servicio");
     const vet = fd.get("veterinario");
@@ -773,6 +985,34 @@ function openCitaModal(id = null, defaultStart = ""){
     const consultorio = (consInput.value || "").trim();
     const end = agFinDesdeInicio(start, agDuracionMin(tipo));
 
+    /* ----- Validación del paciente ----- */
+    let nuevo = null;
+    if (ct.modo === "existente"){
+      if (!ct.petId){
+        toast("Selecciona un paciente o cambia a «Nuevo Paciente».", true);
+        $("ct-q")?.focus();
+        return;
+      }
+    } else {
+      const nombre = $("ct-n-nombre").value.trim();
+      const prop = $("ct-n-prop").value.trim();
+      const tel = $("ct-phone-input").value.trim();
+      if (!nombre){ toast("El nombre de la mascota es obligatorio.", true); $("ct-n-nombre").focus(); return; }
+      if (!prop){ toast("El nombre del propietario es obligatorio.", true); $("ct-n-prop").focus(); return; }
+      const dialSolo = /^\+\d{1,4}$/.test(tel);
+      if (!tel || dialSolo || cqDigits(tel).length < 8){
+        toast("Ingresa un teléfono / WhatsApp válido.", true); $("ct-phone-input").focus(); return;
+      }
+      const edad = cqParseEdad($("ct-n-edad").value);
+      if (edad?.error){ toast(edad.error, true); $("ct-n-edad").focus(); return; }
+      nuevo = { nombre, prop, tel, edad };
+    }
+
+    /* ----- Validación de la cita (sin tocar la base de datos todavía) ----- */
+    if (!start){
+      toast("Indica la fecha y hora de la cita.", true);
+      return;
+    }
     if (!consultorios.length){
       toast("Primero crea un consultorio desde el botón Consultorios.", true);
       return;
@@ -801,30 +1041,6 @@ function openCitaModal(id = null, defaultStart = ""){
       }
     }
 
-    /*const choque = agBuscarSolapamiento({ start, end, veterinario: vet, excludeId: c?.id });
-    const choque = agBuscarSolapamiento({ start, end, veterinario: vet, excludeId: c?.id });
-
-    if (choque){
-      toast(`${vet} ya tiene una cita a las ${choque.fecha_inicio.slice(11,16)} (${choque.mascota_nombre || "paciente"}) que se cruza con este horario.`, true);
-      return;
-    }
-    if (!agDentroDeHorario(start, end) && !confirm("La cita queda fuera del horario de atención configurado. ¿Agendarla de todos modos?")) return;
-
-    const payload = {
-      mascota_id: fd.get("mascota_id"),
-      mascota_nombre: opt?.dataset?.nombre || "Mascota",
-      duenio_nombre: opt?.dataset?.duenio || "",
-      duenio_telefono: opt?.dataset?.tel || "",
-      tipo_servicio: tipo,
-      fecha_inicio: start,
-      fecha_fin: end,
-      estado,
-      veterinario: vet,
-      consultorio,
-      motivo: fd.get("motivo")
-    };
-    */
-
     const choque = agBuscarSolapamiento({ start, end, veterinario: vet, excludeId: c?.id });
     if (choque){
       toast(`${vet} ya tiene una cita a las ${toClinicDateTimeLocal(choque.fecha_inicio).slice(11, 16)} (${choque.mascota_nombre || "paciente"}) que se cruza con este horario.`, true);
@@ -839,33 +1055,102 @@ function openCitaModal(id = null, defaultStart = ""){
       return;
     }
 
-    const payload = {
-      mascota_id: fd.get("mascota_id"),
-      mascota_nombre: opt?.dataset?.nombre || "Mascota",
-      duenio_nombre: opt?.dataset?.duenio || "",
-      duenio_telefono: opt?.dataset?.tel || "",
-      tipo_servicio: tipo,
-      fecha_inicio: fechaInicioISO,
-      fecha_fin: fechaFinISO,
-      estado,
-      veterinario: vet,
-      consultorio,
-      motivo: fd.get("motivo")
-    };
-    
-    const submitBtn = document.querySelector('button[form="f-cita"][type="submit"]');
+    const submitBtn = $("ct-guardar");
     if (submitBtn) submitBtn.disabled = true;
+    const creados = { propietario: null, mascota: null };   // para revertir si algo falla
+    let citaGuardada = false;
+
     try {
+      let petId = ct.petId;
+      let mascota = (state.mascotas || []).find(m => String(m.id) === String(petId)) || null;
+      let duenioNombre = mascota?.duenio_nombre || "";
+      let duenioTel = mascota?.duenio_telefono || "";
+
+      /* ----- Alta rápida: propietario + mascota ----- */
+      if (nuevo){
+        const ident = $("ct-n-ident").value.trim();
+        let propietario = cqBuscarPropietario({ nombre: nuevo.prop, telefono: nuevo.tel, identificacion: ident });
+
+        const duplicada = (state.mascotas || []).find(m =>
+          cqNorm(m.nombre) === cqNorm(nuevo.nombre) &&
+          cqNorm(m.duenio_nombre) === cqNorm(propietario?.nombre || nuevo.prop));
+
+        if (duplicada){
+          if (!confirm(`Ya existe el paciente «${duplicada.nombre}» de ${duplicada.duenio_nombre}.\n\nAceptar: agendar la cita en esa ficha.\nCancelar: volver y revisar los datos.`)){
+            if (submitBtn) submitBtn.disabled = false;
+            return;
+          }
+          mascota = duplicada;
+          petId = String(duplicada.id);
+          duenioNombre = duplicada.duenio_nombre || "";
+          duenioTel = duplicada.duenio_telefono || "";
+        } else {
+          if (!propietario){
+            propietario = await db.insert("propietarios", {
+              nombre: nuevo.prop, telefono: nuevo.tel, email: "", identificacion: ident, direccion: "", observaciones: ""
+            });
+            creados.propietario = propietario;
+          }
+          mascota = await db.insert("mascotas", {
+            nombre: nuevo.nombre,
+            especie: $("ct-n-especie").value,
+            raza: $("ct-n-raza").value.trim(),
+            sexo: ct.sexo,
+            fecha_nacimiento: nuevo.edad?.iso || null,
+            color: "", peso_kg: null, microchip: "",
+            esterilizado: false, vacunas_al_dia: true, nfc_uid: null, foto_url: null,
+            duenio_nombre: propietario?.nombre || nuevo.prop,
+            duenio_telefono: nuevo.tel,
+            duenio_email: propietario?.email || "",
+            duenio_direccion: propietario?.direccion || "",
+            notas: $("ct-n-notas").value.trim()
+          });
+          creados.mascota = mascota;
+          petId = String(mascota?.id);
+          duenioNombre = propietario?.nombre || nuevo.prop;
+          duenioTel = nuevo.tel;
+        }
+      }
+
+      /* ----- Cita ----- */
+      const payload = {
+        mascota_id: petId,
+        mascota_nombre: mascota?.nombre || nuevo?.nombre || "Mascota",
+        duenio_nombre: duenioNombre,
+        duenio_telefono: duenioTel,
+        tipo_servicio: tipo,
+        fecha_inicio: fechaInicioISO,
+        fecha_fin: fechaFinISO,
+        estado,
+        veterinario: vet,
+        consultorio,
+        motivo: fd.get("motivo")
+      };
+
       const guardada = c ? await db.update("citas", c.id, payload) : await db.insert("citas", payload);
+      citaGuardada = true;
+      if (creados.mascota) log("Registró paciente (alta rápida)", "mascotas", payload.mascota_nombre);
       log(c ? "Editó cita" : "Creó cita", "citas", payload.mascota_nombre);
+
       closeModal();
       await syncAllData();
       await sincronizarEstadoConsultorios();
       renderSaas();
-      toast("Cita guardada en agenda.");
+      toast(creados.mascota ? "Paciente y cita registrados en agenda." : "Cita guardada en agenda.");
       await agDespuesDeGuardarCita({ ...payload, ...(guardada || {}), id: guardada?.id ?? c?.id });
     } catch (err){
-      toast("No se pudo guardar la cita: " + (err?.message || "error"), true);
+      /* Si se crearon registros nuevos y la cita NO se guardó, se eliminan para no dejar fichas a medias */
+      if (!citaGuardada){
+        if (creados.mascota?.id){
+          try { await db.remove("mascotas", creados.mascota.id); } catch (_) {}
+        }
+        if (creados.propietario?.id){
+          try { await db.remove("propietarios", creados.propietario.id); } catch (_) {}
+        }
+        toast("No se pudo guardar la cita: " + (err?.message || "error"), true);
+      } else {
+        toast("La cita se guardó, pero no se pudo actualizar la agenda: " + (err?.message || "error"), true);
+      }
     } finally {
       if (submitBtn) submitBtn.disabled = false;
     }

@@ -84,7 +84,26 @@ function openClinicaModal(id = null){
     footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-clinica" class="btn pri">Guardar Clínica</button>`
   });
 
-  bindClinicTabsSwitching("mcl");
+  /*bindClinicTabsSwitching("mcl");*/
+  bindClinicTabsSwitching("mcl", newTab => {
+    if (newTab === "agenda" && $("f-clinica")){
+      const formEl = $("f-clinica");
+      const liveLocSrv = extractLocationAndServicesFromForm(formEl);
+      const liveCfg = {
+        servicios_lista: liveLocSrv.servicios_lista,
+        servicios_custom: liveLocSrv.servicios_custom,
+        servicios_activos: liveLocSrv.servicios_activos
+      };
+      const liveServicios = getServiciosActivos(liveCfg);
+      formEl.querySelectorAll("[data-servicios-select]").forEach(sel => {
+        populateServiciosSelect(sel, { cfg: liveCfg });
+      });
+      if (typeof refreshAgendaServiciosUI === "function"){
+        refreshAgendaServiciosUI(formEl, liveServicios);
+      }
+    }
+  });
+
   initPhoneIntlWidget("mcl");
   initClinicLocationAndServices("mcl", { logoUrl: modalClinicLogoDataUrl, disabled: false });
   initClinicAgenda("mcl", { disabled: false });

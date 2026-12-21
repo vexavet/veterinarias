@@ -114,9 +114,27 @@ function viewConfiguracion(){
     ${superAppearanceCard}
   `;
 
+  /*bindClinicTabsSwitching("cfg", newTab => {
+    state.cfgTab = newTab;
+  });*/
   bindClinicTabsSwitching("cfg", newTab => {
     state.cfgTab = newTab;
+    if (newTab === "agenda" && state.configEditMode && $("f-cfg")){
+      const liveLocSrv = extractLocationAndServicesFromForm($("f-cfg"));
+      const liveServicios = getServiciosActivos({
+        servicios_lista: liveLocSrv.servicios_lista,
+        servicios_custom: liveLocSrv.servicios_custom,
+        servicios_activos: liveLocSrv.servicios_activos
+      });
+      if (typeof refreshAgendaServiciosUI === "function"){
+        refreshAgendaServiciosUI($("f-cfg"), liveServicios);
+      }
+      document.querySelectorAll("#f-cfg [data-servicios-select]").forEach(sel => {
+        populateServiciosSelect(sel, { cfg: { servicios_activos: liveServicios } });
+      });
+    }
   });
+
   initPhoneIntlWidget("cfg");
   initClinicLocationAndServices("cfg", { logoUrl: currentClinicLogo, disabled: !editing });
   initClinicAgenda("cfg", { disabled: !editing });   // en configuracion.js

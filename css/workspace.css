@@ -1,4 +1,3 @@
-
 /* ================= SAAS WORKSPACE & MENÚ HAMBURGUESA ================= */
 .saas-shell{display:flex;min-height:100vh;width:100%;max-width:100%;overflow-x:hidden}
 .sidebar{width:268px;background:var(--saas-sidebar);color:#cbd5e1;display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;z-index:50;transform:translateX(-100%);transition:transform .25s cubic-bezier(.4,0,.2,1);box-shadow:none}
@@ -780,3 +779,10 @@ button.um-item:hover,button.um-item:focus-visible{background:#f1f5f9;outline:non
     height:var(--vxdtp-tail, 96px);
   }
 }
+
+/* ================= PROGRAMAR NUEVA CITA (reutiliza los estilos .cq-*) =================
+   Agregar al FINAL de css/workspace.css */
+#f-cita .cq-panel textarea{width:100%;resize:vertical}
+#f-cita .cq-panel select,#f-cita .cq-panel input[type="datetime-local"]{width:100%}
+#f-cita .cl-field-help{margin-top:4px;font-size:.76rem;color:#64748b;min-height:1em}
+.cq-foot > .btn.pel{margin-right:auto}

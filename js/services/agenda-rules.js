@@ -10,7 +10,25 @@
    Depende de: normalizeAgendaConfig / AGENDA_DIAS / AGENDA_CANALES (clinic-agenda.js)
 */
 
-const AGENDA_TIPOS_CITA = ["Consulta", "Vacunación", "Cirugía", "Peluquería", "Control", "Emergencia"];
+/*const AGENDA_TIPOS_CITA = ["Consulta", "Vacunación", "Cirugía", "Peluquería", "Control", "Emergencia"];*/
+// Sin lista fija: la única fuente de verdad es "Localización y servicios" (catalogs.js)
+function agTiposCita(cfg){
+  return getServiciosActivos(cfg || state.config);
+}
+
+// Homólogo de agVeterinariosOptionsHTML(actual) para cualquier desplegable de servicio
+function agServiciosOptionsHTML(actual = "", opts = {}){
+  return getServiciosOptionsHTML({ actual, cfg: state.config, ...opts });
+}
+
+// Puente temporal SOLO mientras algún archivo externo siga leyendo AGENDA_TIPOS_CITA directamente.
+// Quítalo una vez migrados todos los consumidores a agTiposCita().
+Object.defineProperty(window, "AGENDA_TIPOS_CITA", {
+  configurable: true,
+  get: () => agTiposCita()
+});
+
+
 const AG_ESTADOS_LIBRES = ["Cancelada", "Completada"];
 const AG_DIA_IDX = { "Dom": 0, "Lun": 1, "Mar": 2, "Mié": 3, "Jue": 4, "Vie": 5, "Sáb": 6 };
 const AG_UNIDAD_MS = { "Minutos": 60000, "Horas": 3600000, "Días": 86400000 };
@@ -54,11 +72,29 @@ const agToDBISO = str => toDBISO(str);
 const agMin = hhmm => { const [h, m] = String(hhmm || "0:0").split(":").map(Number); return h * 60 + (m || 0); };
 
 /* ---------- 1. Duración ---------- */
-function agDuracionMin(tipo){
+/*function agDuracionMin(tipo){
   const cfg = agCfg();
   const n = Number(cfg.duracion_por_servicio?.[tipo]);
   return n >= 5 ? n : cfg.duracion_cita;
+}*/
+function agDuracionMin(tipo){
+  const cfg = agCfg();
+  const map = cfg.duracion_por_servicio || {};
+  const exacto = Number(map[tipo]);
+  if (exacto >= 5) return exacto;
+
+  const target = agNormNombre(tipo);
+  if (target){
+    for (const [k, v] of Object.entries(map)){
+      if (agNormNombre(k) === target){
+        const n = Number(v);
+        if (n >= 5) return n;
+      }
+    }
+  }
+  return cfg.duracion_cita;
 }
+
 function agFinDesdeInicio(startStr, minutos){
   const s = agParse(startStr);
   if (isNaN(s)) return "";

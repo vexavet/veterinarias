@@ -65,6 +65,83 @@ function agendaSource(data, ov){
   return { ...(ov || {}), ...((data && data.config_agenda) || {}) };
 }
 
+/* Combina ov y data dando prioridad a data solo cuando el campo viene definido */
+function agServiciosSource(data, ov){
+  const out = { ...(ov || {}) };
+  if (data && typeof data === "object"){
+    ["servicios_activos", "servicios_lista", "servicios_custom"].forEach(k => {
+      if (data[k] !== undefined && data[k] !== null) out[k] = data[k];
+    });
+  }
+  return out;
+}
+
+function agNormSvcKey(s){
+  return typeof _srvNormKey === "function"
+    ? _srvNormKey(s)
+    : String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function agBuscarDuracionMap(map, servicio){
+  if (!map || typeof map !== "object") return "";
+  if (map[servicio] !== undefined && map[servicio] !== null && map[servicio] !== ""){
+    return map[servicio];
+  }
+  const target = agNormSvcKey(servicio);
+  if (!target) return "";
+  for (const [k, v] of Object.entries(map)){
+    if (agNormSvcKey(k) === target && v !== undefined && v !== null && v !== ""){
+      return v;
+    }
+  }
+  return "";
+}
+
+function agCustomDuracionesHTML(servicios, durMap, durGeneral, dis = ""){
+  const lista = Array.isArray(servicios) ? servicios : [];
+  if (!lista.length){
+    return `<div class="cl-field-help" style="grid-column:1/-1">No hay servicios activos. Selecciónalos en <strong>Localización y servicios</strong> para configurar duraciones personalizadas.</div>`;
+  }
+  return `
+    ${lista.map(s => `
+      <label>
+        <span>${esc(s)}</span>
+        <input type="number" min="5" max="240" step="5" data-ag-svc="${esc(s)}"
+               value="${esc(agBuscarDuracionMap(durMap, s))}" placeholder="${esc(durGeneral)} min" ${dis}>
+      </label>
+    `).join("")}
+    <div class="cl-field-help" style="grid-column:1/-1">Duración por tipo de cita. Déjalo vacío para usar la duración general.</div>`;
+}
+
+/* Repuebla "Duración personalizada" en vivo al cambiar de pestaña sin haber guardado */
+function refreshAgendaServiciosUI(formEl, liveServicios){
+  if (!formEl) return;
+  const root = formEl.querySelector("[data-ag-root]");
+  const box = root?.querySelector("[data-ag-custom]");
+  if (!box) return;
+
+  const durInput = root.querySelector("[data-ag-duracion]");
+  const durGeneral = Number(durInput?.value) || agendaDefaults().duracion_cita;
+  const dis = durInput?.disabled ? "disabled" : "";
+
+  let mergedMap = {};
+  try { mergedMap = JSON.parse(box.dataset.agDurCache || "{}"); } catch {}
+  box.querySelectorAll("[data-ag-svc]").forEach(inp => {
+    const k = inp.dataset.agSvc;
+    const val = String(inp.value ?? "").trim();
+    if (val !== "") {
+      mergedMap[k] = val;
+    } else {
+      const norm = agNormSvcKey(k);
+      Object.keys(mergedMap).forEach(existing => {
+        if (agNormSvcKey(existing) === norm) delete mergedMap[existing];
+      });
+    }
+  });
+  box.dataset.agDurCache = JSON.stringify(mergedMap);
+  box.innerHTML = agCustomDuracionesHTML(liveServicios, mergedMap, durGeneral, dis);
+}
+
 /* ---------- Helpers de texto ---------- */
 /* Convierte ["Lun","Mar","Mié","Vie"] en "Lun - Mié, Vie" (o "Lunes a Miércoles, Viernes") */
 function agDiasTexto(dias, largo = false, sep = " - "){
@@ -168,7 +245,14 @@ function renderAgendaTabHTML({ prefix, data, ov, dis = "" }){
     : "Aún no hay usuarios en esta clínica.";
 
   /* Tipos de cita para la duración personalizada (los mismos del formulario de citas) */
-  const servicios = AGENDA_TIPOS_CITA;
+  /*const servicios = AGENDA_TIPOS_CITA;*/
+
+  /* Tipos de cita para la duración personalizada (única fuente: Localización y servicios) */
+  const serviciosSrc = agServiciosSource(data, ov);
+  const servicios = typeof agTiposCita === "function"
+    ? agTiposCita(serviciosSrc)
+    : (typeof getServiciosActivos === "function" ? getServiciosActivos(serviciosSrc) : AGENDA_TIPOS_CITA);
+
 
   return `
     <div data-ag-root>
@@ -206,19 +290,18 @@ function renderAgendaTabHTML({ prefix, data, ov, dis = "" }){
                 <i data-lucide="sliders-horizontal" style="width:14px;height:14px"></i> Personalizado
               </button>
             </div>
+
             <div class="cl-field-help">Duración promedio de tus servicios en minutos</div>
-            <div class="ag-custom" data-ag-custom hidden>
-              ${servicios.map(s => `
-                <label>
-                  <span>${esc(s)}</span>
-                  <input type="number" min="5" max="240" step="5" data-ag-svc="${esc(s)}"
-                         value="${esc(cfg.duracion_por_servicio[s] ?? "")}" placeholder="${esc(cfg.duracion_cita)} min" ${dis}>
-                </label>
-              `).join("")}
+              
+              <div class="ag-custom" data-ag-custom data-ag-dur-cache="${esc(JSON.stringify(cfg.duracion_por_servicio || {}))}" hidden>
+                ${agCustomDuracionesHTML(servicios, cfg.duracion_por_servicio, cfg.duracion_cita, dis)}
+              </div>
+
               <div class="cl-field-help" style="grid-column:1/-1">Duración por tipo de cita. Déjalo vacío para usar la duración general.</div>
             </div>
           </div>
         </div>
+
         <div class="cl-field-row">
           <label>Prevenir solapamientos</label>
           <div>
@@ -355,10 +438,15 @@ function initClinicAgenda(prefix, { disabled = false } = {}){
     }
 
     /* Mostrar / ocultar duración personalizada por servicio */
-    if (e.target.closest("[data-ag-custom-toggle]")){
+    /*if (e.target.closest("[data-ag-custom-toggle]")){
       const box = panel.querySelector("[data-ag-custom]");
       box.hidden = !box.hidden;
+    }*/
+    if (e.target.closest("[data-ag-custom-toggle]")){
+      const box = panel.querySelector("[data-ag-custom]");
+      if (box) box.hidden = !box.hidden;
     }
+
   });
 
   /* Actualizar el texto resumen cuando cambia una casilla del desplegable */
@@ -372,6 +460,64 @@ function initClinicAgenda(prefix, { disabled = false } = {}){
 
 /* ---------- Lectura del formulario al guardar ---------- */
 function extractAgendaFromForm(formEl){
+  /*const root = formEl.querySelector("[data-ag-root]");
+  if (!root) return { error: "", horario: undefined, config: {} };*/
+
+  /* Horarios de atención */
+  /*const horarios = [...root.querySelectorAll("[data-ag-sched-row]")].map(row => ({
+    dias: [...row.querySelectorAll("[data-ag-day]:checked")].map(c => c.value),
+    abre: row.querySelector("[data-ag-abre]").value || "08:00",
+    cierra: row.querySelector("[data-ag-cierra]").value || "18:00"
+  })).filter(r => r.dias.length);
+
+  let error = "";
+  for (const r of horarios){
+    if (r.cierra <= r.abre){
+      error = `En el horario de ${agDiasTexto(r.dias)} la hora de cierre debe ser posterior a la de apertura.`;
+      break;
+    }
+  }
+
+  const todosLosDias = Array.from(new Set(horarios.flatMap(r => r.dias)));
+  const horario = horarios.length
+    ? horarios.map(r => `${agDiasTexto(r.dias)}: ${r.abre} - ${r.cierra}`).join(" | ")
+    : "Sin horario definido";*/
+
+  /* Duración general y por servicio *//*
+  const clampMin = v => Math.min(240, Math.max(5, Number(v) || 0));
+  const duracion = clampMin(root.querySelector("[data-ag-duracion]").value) || 30;
+  const porServicio = {};
+  root.querySelectorAll("[data-ag-svc]").forEach(inp => {
+    const n = Number(inp.value);
+    if (inp.value !== "" && n >= 5) porServicio[inp.dataset.agSvc] = Math.min(240, n);
+  });*/
+
+  /* Recordatorios *//*
+  const recordatorios = [...root.querySelectorAll("[data-ag-rem-row]")].map(row => ({
+    valor: Math.max(1, Number(row.querySelector("[data-ag-rem-valor]").value) || 1),
+    unidad: row.querySelector("[data-ag-rem-unidad]").value,
+    canales: Object.fromEntries(
+      AGENDA_CANALES.map(c => [c.k, Boolean(row.querySelector(`[data-ag-ch="${c.k}"]`)?.checked)])
+    )
+  }));
+
+  return {
+    error,
+    horario,
+    config: {
+      horarios_atencion: horarios,
+      dias_laborales: agDiasTexto(todosLosDias, true, " a ") || "Sin días definidos",
+      duracion_cita: duracion,
+      duracion_por_servicio: porServicio,
+      prevenir_solapamientos: Boolean(root.querySelector("[data-ag-overlap]")?.checked),
+      agenda_usuarios: [...root.querySelectorAll("[data-ag-user]:checked")].map(c => c.value),
+      agenda_admins: [...root.querySelectorAll("[data-ag-admin]:checked")].map(c => c.value),
+      recibir_solicitudes: Boolean(root.querySelector("[data-ag-solicitudes]")?.checked),
+      email_evento: Boolean(root.querySelector("[data-ag-email-evento]")?.checked),
+      recordatorios
+    }
+  };*/
+
   const root = formEl.querySelector("[data-ag-root]");
   if (!root) return { error: "", horario: undefined, config: {} };
 
@@ -397,11 +543,39 @@ function extractAgendaFromForm(formEl){
 
   /* Duración general y por servicio */
   const clampMin = v => Math.min(240, Math.max(5, Number(v) || 0));
-  const duracion = clampMin(root.querySelector("[data-ag-duracion]").value) || 30;
+  const rawDur = Number(root.querySelector("[data-ag-duracion]")?.value);
+  const duracion = rawDur > 0 ? clampMin(rawDur) : 30;
+
+  // Parte del caché para conservar duraciones de servicios desactivados temporalmente
+  const box = root.querySelector("[data-ag-custom]");
   const porServicio = {};
+  const borrarPorNorm = norm => {
+    if (!norm) return;
+    Object.keys(porServicio).forEach(k => {
+      if (agNormSvcKey(k) === norm) delete porServicio[k];
+    });
+  };
+
+  let cache = {};
+  try { cache = JSON.parse(box?.dataset.agDurCache || "{}"); } catch {}
+  if (cache && typeof cache === "object"){
+    Object.entries(cache).forEach(([k, v]) => {
+      const n = Number(v);
+      if (k && n >= 5){
+        borrarPorNorm(agNormSvcKey(k));
+        porServicio[k] = Math.min(240, n);
+      }
+    });
+  }
+
+  // Sobrescribe o elimina según los inputs visibles actuales
   root.querySelectorAll("[data-ag-svc]").forEach(inp => {
-    const n = Number(inp.value);
-    if (inp.value !== "" && n >= 5) porServicio[inp.dataset.agSvc] = Math.min(240, n);
+    const key = inp.dataset.agSvc;
+    const norm = agNormSvcKey(key);
+    const raw = String(inp.value ?? "").trim();
+    borrarPorNorm(norm);
+    const n = Number(raw);
+    if (raw !== "" && n >= 5) porServicio[key] = Math.min(240, n);
   });
 
   /* Recordatorios */
