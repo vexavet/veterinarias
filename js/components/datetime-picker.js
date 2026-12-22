@@ -13,10 +13,15 @@
   const daysInMonth = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
   const firstDowOfMonth = (y, m) => new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
 
-  function parseLocalYMDHM(str){
-    const m = String(str || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-    if (!m) return null;
-    return { y: +m[1], m: +m[2], d: +m[3], H: +m[4], M: +m[5] };
+  function parseLocalYMDHM(str, dateOnly = false){
+    const txt = String(str || "").trim();
+    const m = txt.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+    if (m) return { y: +m[1], m: +m[2], d: +m[3], H: +m[4], M: +m[5] };
+    if (dateOnly){
+      const d = txt.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (d) return { y: +d[1], m: +d[2], d: +d[3], H: 0, M: 0 };
+    }
+    return null;
   }
 
   function resolveUse24h(opt){
@@ -33,10 +38,11 @@
     return 1; // Lunes por defecto
   }
 
-  function formatDisplay(val, use24h){
-    const p = parseLocalYMDHM(val);
+  function formatDisplay(val, use24h, dateOnly = false){
+    const p = parseLocalYMDHM(val, dateOnly);
     if (!p) return "";
     const fechaTxt = `${pad(p.d)}/${pad(p.m)}/${p.y}`;
+    if (dateOnly) return fechaTxt;
     if (use24h) return `${fechaTxt} ${pad(p.H)}:${pad(p.M)}`;
     const ampm = p.H >= 12 ? "PM" : "AM";
     const h12 = p.H % 12 || 12;
@@ -69,7 +75,9 @@
             trg.focus();
           }
           if (typeof toast === "function"){
-            toast("Selecciona una fecha y hora antes de continuar.", true);
+            toast(inp.dataset.vxdtpDate === "1"
+              ? "Selecciona una fecha antes de continuar."
+              : "Selecciona una fecha y hora antes de continuar.", true);
           }
           return;
         }
@@ -120,16 +128,18 @@
     const tz = opts.tz
       ? (typeof resolveTZ === "function" ? resolveTZ(opts.tz) : opts.tz)
       : (typeof clinicTZ === "function" ? clinicTZ() : "America/Guayaquil");
+    const dateOnly = opts.dateOnly ?? (input.type === "date");   // solo fecha (sin hora)
     const use24h = resolveUse24h(opts.use24h);
     const weekStartsOn = resolveWeekStart(opts.weekStartsOn);
     const isRequired = opts.required ?? input.hasAttribute("required");
     const minStr = String(opts.min ?? input.getAttribute("min") ?? "").trim().slice(0, 16);
-    const minParts = parseLocalYMDHM(minStr);
-    const placeholder = opts.placeholder || "Seleccionar fecha y hora";
+    const minParts = parseLocalYMDHM(minStr, dateOnly);
+    const placeholder = opts.placeholder || (dateOnly ? "Seleccionar fecha" : "Seleccionar fecha y hora");
 
     // Conserva id, name, value y listeners existentes; desactiva UI nativa
     input.dataset.vxdtpReady = "1";
     input.dataset.vxdtpOrigType = input.type || "datetime-local";
+    if (dateOnly) input.dataset.vxdtpDate = "1";
     if (isRequired){
       input.dataset.vxdtpRequired = "1";
       input.removeAttribute("required");
@@ -158,7 +168,7 @@
 
     function syncDisplay(){
       const val = String(input.value || "").trim();
-      const formatted = formatDisplay(val, use24h);
+      const formatted = formatDisplay(val, use24h, dateOnly);
       if (formatted){
         textSpan.textContent = formatted;
         trigger.classList.remove("is-empty");
@@ -330,7 +340,7 @@
             </div>
           </div>
 
-          <div class="vxdtp-time${use24h ? " is-24h" : ""}">
+          ${dateOnly ? "" : `<div class="vxdtp-time${use24h ? " is-24h" : ""}">
             <div class="vxdtp-col vxdtp-col-hour">
               <div class="vxdtp-col-lbl">Hora</div>
               <div class="vxdtp-col-list">${hoursHTML}</div>
@@ -340,7 +350,7 @@
               <div class="vxdtp-col-list">${minutesHTML}</div>
             </div>
             ${ampmHTML}
-          </div>
+          </div>`}
         </div>
 
         <div class="vxdtp-err" hidden></div>
@@ -348,7 +358,7 @@
         <div class="vxdtp-foot">
           <div class="vxdtp-preview">
             <span>Por aplicar:</span>
-            <strong>${formatDisplay(fmtKey(draft), use24h)}</strong>
+            <strong>${formatDisplay(fmtKey(draft), use24h, dateOnly)}</strong>
           </div>
           <div class="vxdtp-actions">
             <button type="button" class="vxdtp-btn vxdtp-btn-cancel" data-act="cancel">Cancelar</button>
@@ -547,9 +557,11 @@
       }
 
       if (act === "apply"){
-        const nextVal = fmtKey(draft);
+        const nextVal = dateOnly ? fmtKey(draft).slice(0, 10) : fmtKey(draft);
         if (minParts && nextVal < minStr){
-          showError("La fecha y hora no puede ser anterior al mínimo permitido.");
+          showError(dateOnly
+            ? "La fecha no puede ser anterior al mínimo permitido."
+            : "La fecha y hora no puede ser anterior al mínimo permitido.");
           return;
         }
         input.value = nextVal;
@@ -590,7 +602,7 @@
       }
       if (activeClose) activeClose(false, false);
 
-      const cur = parseLocalYMDHM(input.value);
+      const cur = parseLocalYMDHM(input.value, dateOnly);
       if (cur){
         draft = { ...cur };
       } else {
@@ -605,9 +617,9 @@
       const mount = hostDialog || document.body;
 
       pop = document.createElement("div");
-      pop.className = "vxdtp-pop";
+      pop.className = "vxdtp-pop" + (dateOnly ? " is-date-only" : "");
       pop.setAttribute("role", "dialog");
-      pop.setAttribute("aria-label", "Selector de fecha y hora");
+      pop.setAttribute("aria-label", dateOnly ? "Selector de fecha" : "Selector de fecha y hora");
       mount.appendChild(pop);
 
       pop.addEventListener("click", onPopClick);
@@ -635,7 +647,8 @@
 
   function enhanceDateTimePickers(root = document, opts = {}){
     const scope = root || document;
-    scope.querySelectorAll('input[type="datetime-local"]').forEach(inp => {
+    /* Los campos de solo fecha se mejoran únicamente si llevan el atributo data-vxdtp (opt-in) */
+    scope.querySelectorAll('input[type="datetime-local"], input[type="date"][data-vxdtp]').forEach(inp => {
       attachDateTimePicker(inp, opts);
     });
   }

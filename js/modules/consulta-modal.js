@@ -261,6 +261,7 @@ function openConsultaModal(petId = null){
   $("ds-title").innerHTML = `<span class="cq-title"><i data-lucide="stethoscope"></i> Registrar Consulta Médica</span>`;
   icons();
   initPhoneIntlWidget("cq");
+  if (typeof enhanceDateTimePickers === "function") enhanceDateTimePickers($("f-cons"));
   cqEnlazar();
   cqPintarVet();
   cqPintarPaciente();

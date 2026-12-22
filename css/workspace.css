@@ -802,3 +802,8 @@ button.um-item:hover,button.um-item:focus-visible{background:#f1f5f9;outline:non
 .vx-pdf-file .vx-pdf-acts{display:flex;gap:6px;margin-left:auto;flex-shrink:0}
 .vx-pdf-file .vx-pdf-acts .btn{margin-left:0}
 .vx-row-acts{display:flex;gap:6px;flex-wrap:nowrap}
+
+/* Selector de solo fecha (sin columnas de hora) */
+.vxdtp-pop.is-date-only{width:min(272px, calc(100vw - 24px))}
+.vxdtp-pop.is-date-only .vxdtp-main{grid-template-columns:1fr}
+.vxdtp-pop.is-date-only .vxdtp-cal{border-right:0}

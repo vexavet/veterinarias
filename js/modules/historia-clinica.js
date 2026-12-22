@@ -400,7 +400,7 @@ function openExamenModal(pid, exId = null){
     bodyHTML: `
       <form id="f-exa" class="form-grid">
         <div><label>Tipo de Examen *</label><input name="tipo_examen" required value="${esc(vTipo)}" placeholder="Hemograma, Bioquímica, Ecografía, Rayos X"></div>
-        <div><label>Fecha *</label><input type="date" name="fecha" value="${esc(vFecha)}" required></div>
+        <div><label>Fecha *</label><input type="date" name="fecha" data-vxdtp value="${esc(vFecha)}" required></div>
         <div class="full"><label>Resultados e Interpretación *</label><textarea name="resultados" required>${esc(vRes)}</textarea></div>
 
         <div class="full">
@@ -437,6 +437,7 @@ function openExamenModal(pid, exId = null){
     footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-exa" class="btn pri" id="exa-guardar">${editando ? "Guardar Cambios" : "Guardar Examen"}</button>`
   });
   if (typeof icons === "function") icons(); else window.lucide?.createIcons?.();
+  if (typeof enhanceDateTimePickers === "function") enhanceDateTimePickers($("f-exa"));
 
   const drop = $("exa-drop"), input = $("exa-file"), info = $("exa-file-info"), panelActual = $("exa-actual"), url = $("exa-url");
 
