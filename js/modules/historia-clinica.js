@@ -272,6 +272,7 @@ function openConsultaModal(petId = null){
 function openVacunaModal(pid){
   openModal({
     title: "Registrar Vacuna",
+    size:"wide",
     bodyHTML: `
       <form id="f-vac" class="form-grid">
         <div class="full"><label>Vacuna *</label><input name="vacuna" list="dl-v" required><datalist id="dl-v"><option>Séxtuple / Óctuple Canina</option><option>Antirrábica</option><option>Triple Felina</option><option>Leucemia Felina (FeLV)</option><option>Bordetella (Tos de perreras)</option></datalist></div>
@@ -301,6 +302,7 @@ function openVacunaModal(pid){
 function openDespModal(pid){
   openModal({
     title: "Registrar Desparasitación",
+    size:"wide",
     bodyHTML: `
       <form id="f-desp" class="form-grid">
         <div><label>Producto *</label><input name="producto" required placeholder="Ej. Bravecto, Drontal, NexGard"></div>
@@ -328,6 +330,7 @@ function openDespModal(pid){
 function openCirugiaModal(pid){
   openModal({
     title: "Registrar Procedimiento Quirúrgico",
+    size:"wide",
     bodyHTML: `
       <form id="f-cir" class="form-grid">
         <div class="full"><label>Cirugía / Intervención *</label><input name="procedimiento" required placeholder="Ej. Ovariohisterectomía, Orquiectomía, Profilaxis dental"></div>
@@ -397,6 +400,7 @@ function openExamenModal(pid, exId = null){
 
   openModal({
     title: editando ? "Editar Examen / Resultado de Laboratorio" : "Registrar Examen / Resultado de Laboratorio",
+    size:"wide",
     bodyHTML: `
       <form id="f-exa" class="form-grid">
         <div><label>Tipo de Examen *</label><input name="tipo_examen" required value="${esc(vTipo)}" placeholder="Hemograma, Bioquímica, Ecografía, Rayos X"></div>
