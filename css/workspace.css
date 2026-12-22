@@ -1,3 +1,4 @@
+
 /* ================= SAAS WORKSPACE & MENÚ HAMBURGUESA ================= */
 .saas-shell{display:flex;min-height:100vh;width:100%;max-width:100%;overflow-x:hidden}
 .sidebar{width:268px;background:var(--saas-sidebar);color:#cbd5e1;display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;z-index:50;transform:translateX(-100%);transition:transform .25s cubic-bezier(.4,0,.2,1);box-shadow:none}
@@ -786,3 +787,18 @@ button.um-item:hover,button.um-item:focus-visible{background:#f1f5f9;outline:non
 #f-cita .cq-panel select,#f-cita .cq-panel input[type="datetime-local"]{width:100%}
 #f-cita .cl-field-help{margin-top:4px;font-size:.76rem;color:#64748b;min-height:1em}
 .cq-foot > .btn.pel{margin-right:auto}
+
+/* ================= EXÁMENES: SUBIDA DE PDF ================= */
+.vx-pdf-drop{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1.5px dashed #94a3b8;border-radius:10px;background:#f8fafc;cursor:pointer;transition:border-color .15s,background .15s}
+.vx-pdf-drop:hover,.vx-pdf-drop:focus-visible,.vx-pdf-drop.on{border-color:#0d9488;background:#f0fdfa;outline:none}
+.vx-pdf-drop svg{width:26px;height:26px;color:#0d9488;flex-shrink:0}
+.vx-pdf-drop div,.vx-pdf-file div{display:grid;gap:2px;min-width:0}
+.vx-pdf-drop strong,.vx-pdf-file strong{font-size:.85rem;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vx-pdf-drop span,.vx-pdf-file span{font-size:.76rem;color:#64748b}
+.vx-pdf-file{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid #99f6e4;border-radius:10px;background:#f0fdfa}
+.vx-pdf-file[hidden],.vx-pdf-drop[hidden]{display:none}
+.vx-pdf-file svg{width:24px;height:24px;color:#0d9488;flex-shrink:0}
+.vx-pdf-file .btn{margin-left:auto}
+.vx-pdf-file .vx-pdf-acts{display:flex;gap:6px;margin-left:auto;flex-shrink:0}
+.vx-pdf-file .vx-pdf-acts .btn{margin-left:0}
+.vx-row-acts{display:flex;gap:6px;flex-wrap:nowrap}

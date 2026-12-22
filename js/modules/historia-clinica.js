@@ -119,14 +119,20 @@ function viewHistoriaClinica(){
     tabBody = `
       <div style="margin-bottom:12px"><button class="btn pri sm" onclick="openExamenModal('${pid}')">+ Registrar Examen / Laboratorio</button></div>
       <div class="tbl-wrap"><table class="saas-tbl">
-        <thead><tr><th>Fecha</th><th>Tipo de Examen</th><th>Resultados / Hallazgos</th><th>Adjunto</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Tipo de Examen</th><th>Resultados / Hallazgos</th><th>Adjunto</th><th>Acciones</th></tr></thead>
         <tbody>
           ${exas.map(ex => `<tr>
             <td>${fecha(ex.fecha)}</td>
-            <td><strong>${esc(ex.tipo_examen)}</strong></td>
-            <td>${esc(ex.resultados || "—")}</td>
-            <td>${ex.archivo_url ? `<a class="btn sm" target="_blank" href="${esc(ex.archivo_url)}">Ver Archivo</a>` : "—"}</td>
-          </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:#64748b;padding:20px">Sin exámenes registrados.</td></tr>`}
+            <td><strong>${esc(ex.tipo_examen ?? ex.tipo ?? "—")}</strong></td>
+            <td>${esc(ex.resultados ?? ex.resultado ?? "—")}</td>
+            <td>${ex.archivo_path
+              ? `<button type="button" class="btn sm" title="${esc(ex.archivo_nombre || "PDF")}" onclick="verExamenPDF('${esc(ex.id)}')">Ver PDF</button>`
+              : ex.archivo_url ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(ex.archivo_url)}">Ver Archivo</a>` : "—"}</td>
+            <td><div class="vx-row-acts">
+              <button type="button" class="btn sm" onclick="openExamenModal('${pid}', '${esc(ex.id)}')">Editar</button>
+              <button type="button" class="btn sm pel" onclick="eliminarExamen('${esc(ex.id)}')">Eliminar</button>
+            </div></td>
+          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px">Sin exámenes registrados.</td></tr>`}
         </tbody>
       </table></div>`;
   } else if (state.clinTab === "medicacion"){
@@ -345,29 +351,234 @@ function openCirugiaModal(pid){
   };
 }
 
-function openExamenModal(pid){
+/* ---------- Exámenes: PDF subido a Supabase Storage ---------- */
+const BUCKET_EXAMENES = "examenes-pdf";
+const EXAMEN_PDF_MAX_MB = 10;
+
+function exaFmtTam(bytes){
+  return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
+}
+
+/* Valida extensión/tipo y que el contenido empiece con la firma «%PDF» */
+async function exaEsPDF(file){
+  if (!file) return false;
+  if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return false;
+  try { return (await file.slice(0, 5).text()).startsWith("%PDF"); } catch { return false; }
+}
+
+/* Abre el PDF con un enlace firmado temporal (5 min), porque el bucket es privado */
+async function verExamenPDF(id){
+  const ex = (state.examenes || []).find(x => String(x.id) === String(id));
+  if (!ex?.archivo_path){ toast("Este examen no tiene PDF adjunto.", true); return; }
+  const w = window.open("", "_blank");   // se abre ya para que el navegador no lo bloquee
+  try {
+    const { data, error } = await sb.storage.from(BUCKET_EXAMENES).createSignedUrl(ex.archivo_path, 300);
+    if (error || !data?.signedUrl) throw error || new Error("no se generó el enlace");
+    if (w) w.location.href = data.signedUrl; else window.open(data.signedUrl, "_blank");
+  } catch (err){
+    if (w) w.close();
+    toast("No se pudo abrir el PDF: " + (err?.message || "error"), true);
+  }
+}
+
+function openExamenModal(pid, exId = null){
+  const ex = exId ? (state.examenes || []).find(x => String(x.id) === String(exId)) : null;
+  if (exId && !ex){ toast("No se encontró el examen.", true); return; }
+  const editando = Boolean(ex);
+  const actual = ex?.archivo_path ? { path: ex.archivo_path, nombre: ex.archivo_nombre || "documento.pdf" } : null;
+  let archivo = null;          // PDF nuevo elegido en este modal
+  let quitarActual = false;    // true si el usuario quitó el PDF que ya tenía
+  let urlGuardada = "";        // para no perder el enlace al alternar entre PDF y URL
+
+  const vTipo = ex ? (ex.tipo_examen ?? ex.tipo ?? "") : "";
+  const vRes = ex ? (ex.resultados ?? ex.resultado ?? "") : "";
+  const vFecha = ex?.fecha ? String(ex.fecha).slice(0, 10) : hoy();
+  const vUrl = ex?.archivo_url || "";
+
   openModal({
-    title: "Registrar Examen / Resultado de Laboratorio",
+    title: editando ? "Editar Examen / Resultado de Laboratorio" : "Registrar Examen / Resultado de Laboratorio",
     bodyHTML: `
       <form id="f-exa" class="form-grid">
-        <div><label>Tipo de Examen *</label><input name="tipo_examen" required placeholder="Hemograma, Bioquímica, Ecografía, Rayos X"></div>
-        <div><label>Fecha *</label><input type="date" name="fecha" value="${hoy()}" required></div>
-        <div class="full"><label>Resultados e Interpretación *</label><textarea name="resultados" required></textarea></div>
-        <div class="full"><label>URL / Enlace de Archivo (Opcional)</label><input name="archivo_url" placeholder="https://..."></div>
+        <div><label>Tipo de Examen *</label><input name="tipo_examen" required value="${esc(vTipo)}" placeholder="Hemograma, Bioquímica, Ecografía, Rayos X"></div>
+        <div><label>Fecha *</label><input type="date" name="fecha" value="${esc(vFecha)}" required></div>
+        <div class="full"><label>Resultados e Interpretación *</label><textarea name="resultados" required>${esc(vRes)}</textarea></div>
+
+        <div class="full">
+          <label>Archivo PDF (Opcional)</label>
+          <input type="file" id="exa-file" accept="application/pdf,.pdf" hidden>
+          <div class="vx-pdf-drop" id="exa-drop" tabindex="0" role="button" aria-label="Subir archivo PDF">
+            <i data-lucide="upload-cloud"></i>
+            <div><strong>Subir PDF desde tu computadora</strong><span>Arrastra el archivo aquí o haz clic · máx. ${EXAMEN_PDF_MAX_MB} MB</span></div>
+          </div>
+          <div class="vx-pdf-file" id="exa-file-info" hidden>
+            <i data-lucide="file-text"></i>
+            <div><strong id="exa-file-name"></strong><span id="exa-file-size"></span></div>
+            <button type="button" class="btn sm" id="exa-file-del">Quitar</button>
+          </div>
+          <div class="vx-pdf-file" id="exa-actual" hidden>
+            <i data-lucide="file-check"></i>
+            <div><strong>${esc(actual?.nombre || "")}</strong><span>PDF guardado</span></div>
+            <div class="vx-pdf-acts">
+              <button type="button" class="btn sm" id="exa-act-ver">Ver PDF</button>
+              <button type="button" class="btn sm" id="exa-act-rep">Reemplazar</button>
+              <button type="button" class="btn sm pel" id="exa-act-del">Quitar</button>
+            </div>
+          </div>
+          <div class="cl-field-help" id="exa-pdf-help"></div>
+        </div>
+
+        <div class="full">
+          <label>URL / Enlace de Archivo (Opcional)</label>
+          <input name="archivo_url" id="exa-url" value="${esc(vUrl)}" placeholder="https://...">
+          <div class="cl-field-help" id="exa-url-help"></div>
+        </div>
       </form>
     `,
-    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-exa" class="btn pri">Guardar Examen</button>`
+    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-exa" class="btn pri" id="exa-guardar">${editando ? "Guardar Cambios" : "Guardar Examen"}</button>`
   });
+  if (typeof icons === "function") icons(); else window.lucide?.createIcons?.();
+
+  const drop = $("exa-drop"), input = $("exa-file"), info = $("exa-file-info"), panelActual = $("exa-actual"), url = $("exa-url");
+
+  const pintar = () => {
+    const mostrarActual = !!actual && !quitarActual && !archivo;
+    const bloqueaURL = !!archivo || mostrarActual;
+    drop.hidden = !!archivo || mostrarActual;
+    info.hidden = !archivo;
+    panelActual.hidden = !mostrarActual;
+    if (archivo){
+      $("exa-file-name").textContent = archivo.name;
+      $("exa-file-size").textContent = exaFmtTam(archivo.size);
+    }
+    if (bloqueaURL){
+      if (url.value){ urlGuardada = url.value; }
+      url.value = "";
+    } else if (!url.value && urlGuardada){
+      url.value = urlGuardada;
+      urlGuardada = "";
+    }
+    url.disabled = bloqueaURL;
+    $("exa-url-help").textContent = archivo
+      ? "Se usará el PDF; el enlace queda desactivado."
+      : mostrarActual ? "Quita o reemplaza el PDF guardado para usar un enlace." : "";
+    $("exa-pdf-help").textContent = (actual && quitarActual && !archivo)
+      ? "El PDF guardado se eliminará al guardar los cambios."
+      : (actual && archivo) ? "El PDF guardado será reemplazado al guardar los cambios." : "";
+  };
+
+  const elegir = async file => {
+    if (!file) return;
+    if (!(await exaEsPDF(file))){ toast("El archivo debe ser un PDF válido.", true); return; }
+    if (file.size > EXAMEN_PDF_MAX_MB * 1024 * 1024){
+      toast(`El PDF pesa ${exaFmtTam(file.size)}. El máximo es ${EXAMEN_PDF_MAX_MB} MB.`, true);
+      return;
+    }
+    archivo = file;
+    pintar();
+  };
+
+  drop.onclick = () => input.click();
+  drop.onkeydown = e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); input.click(); } };
+  input.onchange = () => { elegir(input.files[0]); input.value = ""; };
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("on"); };
+  drop.ondragleave = () => drop.classList.remove("on");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("on"); elegir(e.dataTransfer.files[0]); };
+  $("exa-file-del").onclick = () => { archivo = null; pintar(); };
+  $("exa-act-ver").onclick = () => verExamenPDF(ex.id);
+  $("exa-act-rep").onclick = () => input.click();
+  $("exa-act-del").onclick = () => { quitarActual = true; pintar(); };
+  pintar();
+
   $("f-exa").onsubmit = async e => {
     e.preventDefault();
-    const payload = { mascota_id: pid, ...Object.fromEntries(new FormData(e.target)) };
-    await db.insert("examenes", payload);
-    await vxVincularARecibo(vxFormExamen(payload), payload, pid);
-    closeModal();
-    await syncAllData();
-    renderSaas();
-    toast("Examen guardado.");
+    const btn = $("exa-guardar");
+    const textoBtn = btn.textContent;
+    const fd = Object.fromEntries(new FormData(e.target));   // el campo URL no aparece si está desactivado
+    const campos = { tipo_examen: fd.tipo_examen, fecha: fd.fecha, resultados: fd.resultados };
+    let ruta = null, fila = null;
+    btn.disabled = true;
+
+    try {
+      const extra = {};
+      if (archivo){
+        btn.textContent = "Subiendo PDF…";
+        ruta = `${activeClinicaId() || "sin-clinica"}/${pid}/${crypto.randomUUID()}.pdf`;
+        const { error } = await sb.storage.from(BUCKET_EXAMENES).upload(ruta, archivo, { contentType: "application/pdf", upsert: false });
+        if (error){
+          ruta = null;
+          throw new Error(/not found/i.test(error.message || "")
+            ? `Falta crear el bucket «${BUCKET_EXAMENES}» en Supabase (ejecuta el SQL indicado).`
+            : error.message);
+        }
+        extra.archivo_path = ruta;
+        extra.archivo_nombre = archivo.name;
+        extra.archivo_url = "";
+      } else if (actual && quitarActual){
+        extra.archivo_path = null;
+        extra.archivo_nombre = null;
+        extra.archivo_url = fd.archivo_url || "";
+      } else if (!actual){
+        extra.archivo_url = fd.archivo_url || "";
+      }   // si conserva el PDF actual, no se tocan las columnas de archivo
+
+      const datos = { ...campos, ...extra };
+      /* Se envían ambos nombres de columna (tipo/resultado y tipo_examen/resultados): db descarta los que no existan */
+      const dbDatos = { ...datos, tipo: datos.tipo_examen, resultado: datos.resultados };
+
+      btn.textContent = "Guardando…";
+      fila = editando
+        ? await db.update("examenes", ex.id, dbDatos)
+        : await db.insert("examenes", { mascota_id: pid, ...dbDatos });
+      if (ruta && fila?.archivo_path !== ruta){
+        throw new Error("La tabla «examenes» no tiene las columnas archivo_path y archivo_nombre (ejecuta el SQL indicado).");
+      }
+
+      /* Guardado correcto: ahora sí se elimina el PDF anterior, si fue reemplazado o quitado */
+      if (actual && (archivo || quitarActual)){
+        try { await sb.storage.from(BUCKET_EXAMENES).remove([actual.path]); } catch (_) {}
+      }
+      if (!editando){
+        let avisoRecibo = false;
+        try { await vxVincularARecibo(vxFormExamen({ mascota_id: pid, ...datos }), { mascota_id: pid, ...datos }, pid); } catch (_) { avisoRecibo = true; }
+        closeModal();
+        await syncAllData();
+        renderSaas();
+        toast(avisoRecibo ? "Examen guardado, pero no se pudo vincular al recibo." : (ruta ? "Examen y PDF guardados." : "Examen guardado."), avisoRecibo);
+        return;
+      }
+      closeModal();
+      await syncAllData();
+      renderSaas();
+      toast("Examen actualizado.");
+    } catch (err){
+      /* Revertir: el PDF nuevo no queda huérfano y, si era un registro nuevo, tampoco su fila */
+      if (ruta){ try { await sb.storage.from(BUCKET_EXAMENES).remove([ruta]); } catch (_) {} }
+      if (!editando && fila?.id){ try { await db.remove("examenes", fila.id); } catch (_) {} }
+      toast("No se pudo guardar el examen: " + (err?.message || "error"), true);
+      btn.disabled = false;
+      btn.textContent = textoBtn;
+    }
   };
+}
+
+async function eliminarExamen(id){
+  const ex = (state.examenes || []).find(x => String(x.id) === String(id));
+  if (!ex) return;
+  const nombre = ex.tipo_examen ?? ex.tipo ?? "este examen";
+  if (!confirm(`¿Eliminar el examen «${nombre}»${ex.archivo_path ? " y su PDF adjunto" : ""}?\n\nEsta acción no se puede deshacer.`)) return;
+  try {
+    await db.remove("examenes", id);
+  } catch (err){
+    toast("No se pudo eliminar el examen: " + (err?.message || "error"), true);
+    return;
+  }
+  if (ex.archivo_path){
+    try { await sb.storage.from(BUCKET_EXAMENES).remove([ex.archivo_path]); } catch (_) {}
+  }
+  if (typeof log === "function") log("Eliminó examen", "examenes", nombre);
+  await syncAllData();
+  renderSaas();
+  toast("Examen eliminado.");
 }
 
 function openMedicacionModal(pid){
