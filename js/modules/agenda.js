@@ -383,50 +383,384 @@ async function cambiarEstadoCita(id, estado){
 }
 
 /* ---------- Modal de Consultorios y Salas Clínicas ---------- */
-function renderConsultorioModalList(){
-  const cont = $("cons-modal-list");
-  if (!cont) return;
-  if (!state.consultorios.length){
-    cont.innerHTML = `<p style="color:#64748b;margin:0">Aún no has creado consultorios personalizados.</p>`;
-    return;
+const CONS_TIPOS = ["Consultorio", "Sala de Clínica"];
+const CONS_TIPO_ICONO = { "Consultorio": "stethoscope", "Sala de Clínica": "building-2" };
+const CONS_TIPO_PLURAL = { "Consultorio": "Consultorios", "Sala de Clínica": "Salas de Clínica" };
+
+/* Áreas y nombres que se crean la primera vez que una clínica abre esta ventana */
+const CONS_PREDEFINIDOS_BASE = {
+  "Consultorio": [
+    ["Consulta General", ["Consulta General", "Consultorio 1", "Consultorio 2", "Consulta de Control"]],
+    ["Especialidades", ["Consultorio Felino", "Consultorio Canino", "Consultorio Vacunación", "Consultorio Urgencias"]],
+    ["Triage y Recepción Médica", []],
+    ["Consultorios de Especialistas", []]
+  ],
+  "Sala de Clínica": [
+    ["Cirugía y Quirófano", ["Sala de Cirugía", "Pre-quirófano", "Sala de Recuperación", "Sala de Procedimientos"]],
+    ["Imagenología y Diagnóstico", ["Sala de Ecografía", "Sala de Rayos X", "Sala de Tomografía"]],
+    ["Hospitalización y Cuidados", []],
+    ["Laboratorio y Servicios de Apoyo", []]
+  ]
+};
+
+let consUI = { tipo: "Consultorio", q: "", editing: {}, abiertas: {} };
+let consPre = null;            // estado de la ventana «Gestionar predefinidos»
+let consAvisoSQLMostrado = false;
+
+const consIcons = () => { if (typeof icons === "function") icons(); else window.lucide?.createIcons?.(); };
+const consLimpio = s => String(s || "").trim().replace(/\s+/g, " ");
+const consTipoDe = c => c?.tipo || "Consultorio";
+const consAreasDe = tipo => (state.consAreas || []).filter(a => (a.tipo || "Consultorio") === tipo);
+const consPredefDe = areaId => (state.consPredef || []).filter(p => String(p.area_id) === String(areaId));
+const consFaltaTabla = () => typeof missingTables !== "undefined" &&
+  (missingTables.has("consultorio_areas") || missingTables.has("consultorio_predefinidos"));
+const consFaltaColumnas = () => (state.consultorios || []).length > 0 && !("tipo" in state.consultorios[0]);
+
+/* ---------- Carga y siembra de predefinidos ---------- */
+async function consCargarPredef(){
+  const porFecha = (a, b) => String(a.creado_en || "").localeCompare(String(b.creado_en || ""));
+  const [areas, pre] = await Promise.all([
+    db.list("consultorio_areas", "creado_en", true),
+    db.list("consultorio_predefinidos", "creado_en", true)
+  ]);
+  state.consAreas = [...areas].sort(porFecha);
+  state.consPredef = [...pre].sort(porFecha);
+}
+
+async function consSembrarPredef(){
+  const clave = "vx_cons_seed_" + activeClinicaId();
+  if (localStorage.getItem(clave) === "1") return;
+  let sembrado = false;
+  for (const tipo of CONS_TIPOS){
+    if (consAreasDe(tipo).length) continue;
+    for (const [nombre, nombres] of CONS_PREDEFINIDOS_BASE[tipo]){
+      const area = await db.insert("consultorio_areas", { nombre, tipo });
+      for (const n of nombres){
+        await db.insert("consultorio_predefinidos", { area_id: area.id, nombre: n, tipo });
+      }
+    }
+    sembrado = true;
   }
-  cont.innerHTML = state.consultorios.map(c => {
-    const est = estadoEfectivoConsultorio(c);
-    const ocupado = est === "Ocupado";
-    return `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:8px;${ocupado ? "background:#f8fafc;opacity:.7;" : ""}">
-        <strong style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${ocupado ? "color:#64748b;" : ""}">${esc(c.nombre)}</strong>
-        <div class="fila" style="flex-wrap:nowrap;gap:8px">
-          <select data-cons-estado="${esc(c.id)}" aria-label="Estado de ${esc(c.nombre)}" ${ocupado ? "disabled" : ""} style="width:auto;min-width:138px;${ocupado ? "cursor:not-allowed;" : ""}">
-            ${ocupado
-              ? `<option value="Ocupado" selected>Ocupado</option>`
-              : `<option value="Disponible" ${est === "Disponible" ? "selected" : ""}>Disponible</option>
-                 <option value="Mantenimiento" ${est === "Mantenimiento" ? "selected" : ""}>Mantenimiento</option>`
-            }
-          </select>
-          <button type="button" class="btn sm pel" data-cons-del="${esc(c.id)}" ${ocupado ? 'disabled title="No se puede eliminar mientras está ocupado" style="cursor:not-allowed;opacity:.55"' : ""}>Eliminar</button>
-        </div>
+  localStorage.setItem(clave, "1");
+  if (sembrado) await consCargarPredef();
+}
+
+/* ---------- Render: ventana principal ---------- */
+function consBodyHTML(){
+  return `
+    <div class="cs-wrap">
+      <h4 class="cs-q">¿Qué desea agregar?</h4>
+      <div class="cs-tipos" id="cs-tipos"></div>
+      <div class="cs-warn" id="cs-warn" hidden></div>
+
+      <h4 class="cs-sub" id="cs-pre-title"></h4>
+      <div class="cs-pre-list" id="cs-pre-list"></div>
+      <button type="button" class="cs-link" id="cs-gestionar"><i data-lucide="plus"></i> Gestionar predefinidos</button>
+      <p class="cs-nota">(* Abre ventana externa para agregar nuevos predefinidos)</p>
+
+      <hr class="cs-hr">
+      <h4 class="cs-sub">Consultorios y Salas Registradas</h4>
+      <label class="cs-search"><i data-lucide="search"></i><input type="search" id="cs-q" placeholder="Buscar consultorio o sala por nombre..." autocomplete="off"></label>
+      <div class="cs-tabla-wrap">
+        <table class="cs-tabla">
+          <thead><tr><th class="cs-th-lock"></th><th>Nombre</th><th>Tipo</th><th>Área</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody id="cs-tbody"></tbody>
+        </table>
       </div>
-    `;
+      <p class="cs-info"><i data-lucide="info"></i> El estado y nombre están bloqueados. Presione 'Editar' para modificar; el botón 'Guardar' se habilitará solo al editar.</p>
+    </div>`;
+}
+
+function consRenderTipos(){
+  const el = $("cs-tipos");
+  if (!el) return;
+  el.innerHTML = CONS_TIPOS.map(t => {
+    const on = t === consUI.tipo;
+    return `<button type="button" class="cs-tipo${on ? " on" : ""}" data-tipo="${esc(t)}" aria-pressed="${on}">
+      <i data-lucide="${CONS_TIPO_ICONO[t]}"></i><span>${esc(t)}</span>${on ? `<i data-lucide="check" class="cs-chk"></i>` : ""}
+    </button>`;
   }).join("");
 }
 
-function openConsultorioModal(){
+function consRenderAviso(){
+  const el = $("cs-warn");
+  if (!el) return;
+  const msgs = [];
+  if (consFaltaTabla()) msgs.push("Faltan las tablas de predefinidos: por ahora se guardan solo en este navegador.");
+  if (consFaltaColumnas()) msgs.push("Falta la columna «tipo» / «área» en consultorios: el tipo y el área no se están guardando.");
+  el.hidden = !msgs.length;
+  el.innerHTML = msgs.length ? `<i data-lucide="alert-triangle"></i><span>${msgs.join(" ")} Ejecuta el SQL <strong>consultorios-predefinidos.sql</strong> en Supabase.</span>` : "";
+}
+
+function consRenderPredef(){
+  const cont = $("cs-pre-list");
+  if (!cont) return;
+  const tipo = consUI.tipo;
+  $("cs-pre-title").textContent = `Nombres predefinidos por área (${tipo})`;
+  const areas = consAreasDe(tipo);
+  if (!consUI.abiertas[tipo]) consUI.abiertas[tipo] = new Set(areas.slice(0, 2).map(a => String(a.id)));
+  const abiertas = consUI.abiertas[tipo];
+  const usados = new Set((state.consultorios || []).map(c => agNormNombre(c.nombre)));
+
+  if (!areas.length){
+    cont.innerHTML = `<p class="cs-vacio">No hay áreas para ${esc(CONS_TIPO_PLURAL[tipo].toLowerCase())}. Usa «Gestionar predefinidos» para crearlas.</p>`;
+  } else {
+    cont.innerHTML = areas.map(a => {
+      const abierta = abiertas.has(String(a.id));
+      const nombres = consPredefDe(a.id);
+      const chips = nombres.length
+        ? nombres.map(p => {
+            const usado = usados.has(agNormNombre(p.nombre));
+            return `<button type="button" class="cs-chip${usado ? " used" : ""}" data-chip="${esc(p.nombre)}" data-area="${esc(a.nombre)}" ${usado ? 'aria-disabled="true" title="Ya registrado"' : ""}>${esc(p.nombre)}</button>`;
+          }).join("")
+        : `<span class="cs-vacio">Sin nombres predefinidos.</span>`;
+      return `
+        <div class="cs-acc">
+          <button type="button" class="cs-acc-h" data-acc="${esc(a.id)}" aria-expanded="${abierta}">
+            <span>${esc(a.nombre)}</span><span class="cs-tg"><i data-lucide="${abierta ? "minus" : "plus"}"></i></span>
+          </button>
+          <div class="cs-collapse${abierta ? " is-open" : ""}"><div><div class="cs-chips">${chips}</div></div></div>
+        </div>`;
+    }).join("");
+  }
+  consRenderAviso();
+  consIcons();
+}
+
+function consRenderTabla(){
+  const tb = $("cs-tbody");
+  if (!tb) return;
+  const todos = state.consultorios || [];
+  Object.keys(consUI.editing).forEach(id => { if (!todos.some(c => String(c.id) === id)) delete consUI.editing[id]; });
+
+  const q = agNormBusqueda(consUI.q || "");
+  const lista = todos.filter(c => !q || agNormBusqueda([c.nombre, consTipoDe(c), c.area || ""].join(" ")).includes(q));
+
+  if (!todos.length){
+    tb.innerHTML = `<tr><td colspan="6" class="cs-vacio-td">Aún no has creado consultorios ni salas. Toca un nombre predefinido para agregarlo.</td></tr>`;
+  } else if (!lista.length){
+    tb.innerHTML = `<tr><td colspan="6" class="cs-vacio-td">Sin resultados para «${esc(consUI.q)}».</td></tr>`;
+  } else {
+    tb.innerHTML = lista.map(c => {
+      const id = String(c.id);
+      const est = estadoEfectivoConsultorio(c);
+      const ocupado = est === "Ocupado";
+      const ed = consUI.editing[id];
+      const estSel = ed ? ed.estado : est;
+      const opciones = ocupado
+        ? `<option value="Ocupado" selected>Ocupado</option>`
+        : [["Disponible", "Disponible"], ["Mantenimiento", "En mantenimiento"]]
+            .map(([v, l]) => `<option value="${v}" ${estSel === v ? "selected" : ""}>${l}</option>`).join("");
+      const titleOcupado = 'title="No disponible mientras está ocupado"';
+      return `
+        <tr data-id="${esc(id)}" class="${ocupado ? "is-busy" : ""}${ed ? " is-editing" : ""}">
+          <td class="cs-td-lock"><i data-lucide="${ed ? "lock-open" : "lock"}"></i></td>
+          <td class="cs-td-nombre">${ed
+            ? `<input class="cs-in" data-ed-nombre value="${esc(ed.nombre)}" maxlength="60" aria-label="Nombre">`
+            : `<strong>${esc(c.nombre)}</strong>`}</td>
+          <td>${esc(consTipoDe(c))}</td>
+          <td>${esc(c.area || "—")}</td>
+          <td><select class="cs-sel" data-ed-estado aria-label="Estado de ${esc(c.nombre)}" ${ed && !ocupado ? "" : "disabled"}>${opciones}</select></td>
+          <td>
+            <div class="cs-acts">
+              <button type="button" class="cs-b ed" data-act="${ed ? "cancel" : "edit"}" ${ocupado ? `disabled ${titleOcupado}` : ""}><i data-lucide="${ed ? "x" : "pencil"}"></i> ${ed ? "Cancelar" : "Editar"}</button>
+              <button type="button" class="cs-b gu" data-act="save" ${ed ? "" : "disabled"}><i data-lucide="${ed ? "save" : "lock"}"></i> Guardar</button>
+              <button type="button" class="cs-b el" data-act="del" ${ocupado ? `disabled ${titleOcupado}` : ""}>Eliminar</button>
+            </div>
+          </td>
+        </tr>`;
+    }).join("");
+  }
+  consIcons();
+}
+
+/* La usan delConsultorio y otras rutinas existentes */
+function renderConsultorioModalList(){
+  consRenderTabla();
+  if (state.consAreas) consRenderPredef();   // refresca qué nombres ya están registrados
+}
+
+/* ---------- Acciones: ventana principal ---------- */
+async function consAgregarDesdePredef(nombre, area, btn){
+  const n = consLimpio(nombre);
+  if ((state.consultorios || []).some(c => agNormNombre(c.nombre) === agNormNombre(n))){
+    toast(`«${n}» ya está registrado.`, true);
+    return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    const fila = await db.insert("consultorios", { nombre: n, estado: "Disponible", tipo: consUI.tipo, area });
+    await syncAllData();
+    renderSaas();
+    consRenderPredef();
+    consRenderTabla();
+    if (fila && !("tipo" in fila) && !consAvisoSQLMostrado){
+      consAvisoSQLMostrado = true;
+      toast("Se agregó, pero falta ejecutar el SQL: el tipo y el área no se guardaron.", true);
+    } else {
+      toast(`${consUI.tipo} «${n}» agregado.`);
+    }
+  } catch (err){
+    toast("No se pudo agregar: " + (err?.message || "error"), true);
+  } finally {
+    if (btn && btn.isConnected) btn.disabled = false;
+  }
+}
+
+async function consGuardarFila(id){
+  const cons = (state.consultorios || []).find(r => String(r.id) === String(id));
+  const ed = consUI.editing[String(id)];
+  if (!cons || !ed) return;
+  if (consultorioEstaOcupado(cons)){
+    delete consUI.editing[String(id)];
+    consRenderTabla();
+    toast("Este consultorio está ocupado en consulta y no se puede modificar.", true);
+    return;
+  }
+  const nombre = consLimpio(ed.nombre);
+  if (!nombre){ toast("El nombre no puede quedar vacío.", true); return; }
+  if (ed.estado !== "Disponible" && ed.estado !== "Mantenimiento"){ toast("Estado no válido.", true); return; }
+  const repetido = state.consultorios.some(r => String(r.id) !== String(id) && agNormNombre(r.nombre) === agNormNombre(nombre));
+  if (repetido){ toast(`Ya existe «${nombre}».`, true); return; }
+
+  const cambios = {};
+  if (nombre !== cons.nombre) cambios.nombre = nombre;
+  if (ed.estado !== estadoEfectivoConsultorio(cons)) cambios.estado = ed.estado;
+  if (!Object.keys(cambios).length){
+    delete consUI.editing[String(id)];
+    consRenderTabla();
+    toast("Sin cambios que guardar.");
+    return;
+  }
+
+  const viejo = cons.nombre;
+  const citasAfectadas = cambios.nombre
+    ? (state.citas || []).filter(c => agNormNombre(c.consultorio) === agNormNombre(viejo))
+    : [];
+  const hechas = [];
+  try {
+    await db.update("consultorios", id, cambios);
+    for (const cita of citasAfectadas){
+      await db.update("citas", cita.id, { consultorio: nombre });
+      hechas.push(cita.id);
+    }
+  } catch (err){
+    try {
+      if (cambios.nombre){
+        await db.update("consultorios", id, { nombre: viejo });
+        for (const cid of hechas) await db.update("citas", cid, { consultorio: viejo });
+      }
+    } catch (_) {}
+    toast("No se pudo guardar el cambio: " + (err?.message || "error"), true);
+    return;
+  }
+  delete consUI.editing[String(id)];
+  try {
+    await syncAllData();
+    renderSaas();
+  } catch (_) {}
+  consRenderTabla();
+  consRenderPredef();
+  const extra = citasAfectadas.length ? ` (${citasAfectadas.length} cita${citasAfectadas.length === 1 ? "" : "s"} actualizada${citasAfectadas.length === 1 ? "" : "s"})` : "";
+  toast(`«${nombre}» actualizado${extra}.`);
+}
+
+function consEnlazar(){
+  $("cs-tipos").onclick = e => {
+    const b = e.target.closest("[data-tipo]");
+    if (!b || b.dataset.tipo === consUI.tipo) return;
+    consUI.tipo = b.dataset.tipo;
+    consRenderTipos();
+    consRenderPredef();
+  };
+
+  $("cs-pre-list").onclick = e => {
+    const chip = e.target.closest("[data-chip]");
+    if (chip){
+      if (chip.getAttribute("aria-disabled") === "true"){ toast(`«${chip.dataset.chip}» ya está registrado.`, true); return; }
+      consAgregarDesdePredef(chip.dataset.chip, chip.dataset.area, chip);
+      return;
+    }
+    const h = e.target.closest("[data-acc]");
+    if (h){
+      const id = h.dataset.acc;
+      const set = consUI.abiertas[consUI.tipo];
+      const abrir = !set.has(id);
+      abrir ? set.add(id) : set.delete(id);
+      h.setAttribute("aria-expanded", String(abrir));
+      h.parentElement.querySelector(".cs-collapse").classList.toggle("is-open", abrir);
+      h.querySelector(".cs-tg").innerHTML = `<i data-lucide="${abrir ? "minus" : "plus"}"></i>`;
+      consIcons();
+    }
+  };
+
+  $("cs-gestionar").onclick = () => openGestionPredefinidos();
+  $("cs-q").oninput = e => { consUI.q = e.target.value; consRenderTabla(); };
+
+  const tb = $("cs-tbody");
+  tb.onclick = async e => {
+    const b = e.target.closest("button[data-act]");
+    if (!b || b.disabled) return;
+    const id = b.closest("tr").dataset.id;
+    const cons = (state.consultorios || []).find(r => String(r.id) === id);
+    if (!cons) return;
+    const act = b.dataset.act;
+    if (act === "edit"){
+      if (consultorioEstaOcupado(cons)){ toast("Este consultorio está ocupado en consulta y no se puede editar.", true); return; }
+      consUI.editing[id] = { nombre: cons.nombre, estado: estadoEfectivoConsultorio(cons) };
+      consRenderTabla();
+      tb.querySelector(`tr[data-id="${CSS.escape(id)}"] [data-ed-nombre]`)?.focus();
+    } else if (act === "cancel"){
+      delete consUI.editing[id];
+      consRenderTabla();
+    } else if (act === "save"){
+      b.disabled = true;
+      await consGuardarFila(id);
+      if (b.isConnected && consUI.editing[id]) b.disabled = false;
+    } else if (act === "del"){
+      await delConsultorio(id);
+    }
+  };
+  tb.oninput = e => {
+    const inp = e.target.closest("[data-ed-nombre]");
+    if (!inp) return;
+    const ed = consUI.editing[inp.closest("tr").dataset.id];
+    if (ed) ed.nombre = inp.value;
+  };
+  tb.onchange = e => {
+    const sel = e.target.closest("[data-ed-estado]");
+    if (!sel) return;
+    const ed = consUI.editing[sel.closest("tr").dataset.id];
+    if (ed) ed.estado = sel.value;
+  };
+  tb.onkeydown = e => {
+    if (e.key !== "Enter" || !e.target.matches("[data-ed-nombre]")) return;
+    e.preventDefault();
+    consGuardarFila(e.target.closest("tr").dataset.id);
+  };
+}
+
+async function openConsultorioModal(){
+  consUI = { tipo: "Consultorio", q: "", editing: {}, abiertas: {} };
   openModal({
     title: "Consultorios y Salas Clínicas",
-    bodyHTML: `
-      <form id="f-cons-sala" style="margin-bottom:14px">
-        <label for="cons-nombre-inp" style="display:block;font-weight:600;font-size:.86rem;margin-bottom:6px">Nombre del consultorio</label>
-        <div class="fila" style="gap:8px">
-          <input type="text" id="cons-nombre-inp" name="nombre" placeholder="Ej. Consultorio 2 - Ecografía" required style="flex:1">
-          <button type="submit" class="btn pri">Agregar</button>
-        </div>
-      </form>
-      <div id="cons-modal-list" style="display:grid;gap:8px"></div>
-    `
+    size: "xl",
+    bodyHTML: consBodyHTML(),
+    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cerrar</button>`
   });
+  consRenderTipos();
+  consRenderTabla();
+  $("cs-pre-list").innerHTML = `<p class="cs-vacio">Cargando predefinidos…</p>`;
+  consEnlazar();
+  consIcons();
 
-  renderConsultorioModalList();
+  try {
+    await consCargarPredef();
+    await consSembrarPredef();
+  } catch (err){
+    toast("No se pudieron cargar los predefinidos: " + (err?.message || "error"), true);
+  }
+  consRenderPredef();
 
   // Autocorrige en BD si hubiera algún consultorio desfasado frente a las citas actuales
   const desfasado = state.consultorios.some(r => (r.estado === "Ocupado") !== Boolean(agBuscarCitaEnConsulta(r.nombre)));
@@ -435,51 +769,306 @@ function openConsultorioModal(){
       if (cambio){ renderConsultorioModalList(); renderSaas(); }
     }).catch(() => {});
   }
+}
 
-  const listEl = $("cons-modal-list");
-  listEl.addEventListener("change", async e => {
-    const sel = e.target.closest("select[data-cons-estado]");
-    if (!sel || sel.disabled) return;
-    await cambiarEstadoConsultorio(sel.dataset.consEstado, sel.value);
-  });
-  listEl.addEventListener("click", async e => {
-    const btn = e.target.closest("button[data-cons-del]");
-    if (!btn || btn.disabled) return;
-    await delConsultorio(btn.dataset.consDel);
-  });
-
-  $("f-cons-sala").onsubmit = async e => {
-    e.preventDefault();
-    const inp = $("cons-nombre-inp");
-    const nombre = (inp.value || "").trim().replace(/\s+/g, " ");
-    if (!nombre){
-      toast("Escribe el nombre del consultorio.", true);
-      inp.focus();
-      return;
-    }
-    const yaExiste = state.consultorios.some(c => agNormNombre(c.nombre) === agNormNombre(nombre));
-    if (yaExiste){
-      toast(`El consultorio "${nombre}" ya existe.`, true);
-      inp.focus();
-      inp.select();
-      return;
-    }
-    const btn = e.target.querySelector('button[type="submit"]');
-    if (btn) btn.disabled = true;
-    try {
-      await db.insert("consultorios", { nombre, estado: "Disponible" });
-      await syncAllData();
-      renderSaas();
-      renderConsultorioModalList();
-      e.target.reset();
-      inp.focus();
-      toast("Consultorio agregado.");
-    } catch (err){
-      toast("No se pudo agregar el consultorio: " + (err?.message || "error"), true);
-    } finally {
-      if (btn) btn.disabled = false;
-    }
+/* ============ Ventana «Gestionar Áreas y Nombres Predefinidos» ============ */
+function prePendientes(){
+  const o = consPre.orig, d = consPre;
+  const existe = (lista, id) => lista.some(x => String(x.id) === String(id));
+  const nombreOrig = (lista, id) => lista.find(x => String(x.id) === String(id))?.nombre;
+  return {
+    areasAdd: d.areas.filter(a => a.tmp),
+    areasDel: o.areas.filter(a => !existe(d.areas, a.id)),
+    areasRen: d.areas.filter(a => !a.tmp && nombreOrig(o.areas, a.id) !== a.nombre),
+    preAdd: d.pre.filter(p => p.tmp),
+    preDel: o.pre.filter(p => !existe(d.pre, p.id)),
+    preRen: d.pre.filter(p => !p.tmp && nombreOrig(o.pre, p.id) !== p.nombre)
   };
+}
+const preTotal = () => Object.values(prePendientes()).reduce((n, l) => n + l.length, 0);
+
+function preItemHTML(kind, it){
+  const id = String(it.id);
+  const editando = consPre.edit && consPre.edit.kind === kind && String(consPre.edit.id) === id;
+  if (editando){
+    return `<div class="cs-item is-edit">
+      <input class="cs-in" data-edit-input value="${esc(consPre.edit.valor)}" maxlength="60" aria-label="Nombre">
+      <button type="button" class="cs-b gu" data-pe="${kind}" data-pa="ok"><i data-lucide="check"></i> Listo</button>
+      <button type="button" class="cs-b ed" data-pe="${kind}" data-pa="cancel"><i data-lucide="x"></i></button>
+    </div>`;
+  }
+  const sel = kind === "area" && String(consPre.sel) === id;
+  return `<div class="cs-item${sel ? " sel" : ""}${it.tmp ? " is-new" : ""}" ${kind === "area" ? `data-sel-area="${esc(id)}"` : ""}>
+    <span class="cs-item-n">${esc(it.nombre)}${it.tmp ? ` <em class="cs-nuevo">nuevo</em>` : ""}</span>
+    <div class="cs-acts">
+      <button type="button" class="cs-b ed" data-pe="${kind}" data-pa="edit" data-id="${esc(id)}"><i data-lucide="pencil"></i> Editar</button>
+      <button type="button" class="cs-b el" data-pe="${kind}" data-pa="del" data-id="${esc(id)}"><i data-lucide="trash-2"></i> Eliminar</button>
+    </div>
+  </div>`;
+}
+
+function preRender(){
+  if (!consPre) return;
+  const dlg = $("dlg-cons-pre");
+  const qa = agNormBusqueda(consPre.qa), qp = agNormBusqueda(consPre.qp);
+
+  const areas = consPre.areas.filter(a => !qa || agNormBusqueda(a.nombre).includes(qa));
+  $("pre-list-areas").innerHTML = areas.length
+    ? areas.map(a => preItemHTML("area", a)).join("")
+    : `<p class="cs-vacio">${consPre.areas.length ? "Sin resultados." : "No hay áreas. Crea la primera."}</p>`;
+
+  const deArea = consPre.pre.filter(p => String(p.area_id) === String(consPre.sel));
+  const nombres = deArea.filter(p => !qp || agNormBusqueda(p.nombre).includes(qp));
+  $("pre-count").textContent = `${deArea.length} nombre${deArea.length === 1 ? "" : "s"}`;
+  $("pre-list-nombres").innerHTML = !consPre.sel
+    ? `<p class="cs-vacio">Selecciona un área para ver sus nombres.</p>`
+    : nombres.length
+      ? nombres.map(p => preItemHTML("pre", p)).join("")
+      : `<p class="cs-vacio">${deArea.length ? "Sin resultados." : "Esta área aún no tiene nombres predefinidos."}</p>`;
+
+  ["area", "pre"].forEach(k => dlg.querySelector(`#pre-add-${k}`).classList.toggle("is-open", consPre.addOpen[k]));
+
+  const n = preTotal();
+  $("pre-pend").textContent = n ? ` · ${n} cambio${n === 1 ? "" : "s"} sin guardar` : "";
+  $("pre-guardar").disabled = !n || consPre.busy;
+  consIcons();
+  if (consPre.edit) dlg.querySelector("[data-edit-input]")?.focus();
+}
+
+function preAbrirAgregar(kind){
+  if (kind === "pre" && !consPre.sel){ toast("Primero crea o selecciona un área.", true); return; }
+  consPre.addOpen[kind] = true;
+  preRender();
+  const inp = $(`pre-add-${kind}-inp`);
+  setTimeout(() => inp?.focus(), 80);
+}
+
+function preCerrarAgregar(kind){
+  consPre.addOpen[kind] = false;
+  const inp = $(`pre-add-${kind}-inp`);
+  if (inp) inp.value = "";
+  preRender();
+}
+
+function preAgregar(kind){
+  const inp = $(`pre-add-${kind}-inp`);
+  const nombre = consLimpio(inp.value);
+  if (!nombre){ toast("Escribe un nombre.", true); inp.focus(); return; }
+  if (kind === "area"){
+    if (consPre.areas.some(a => agNormNombre(a.nombre) === agNormNombre(nombre))){ toast(`El área «${nombre}» ya existe.`, true); inp.focus(); return; }
+    const id = "tmp-" + (++consPre.seq);
+    consPre.areas.push({ id, nombre, tipo: consPre.tipo, tmp: true });
+    consPre.sel = id;
+  } else {
+    if (consPre.pre.some(p => agNormNombre(p.nombre) === agNormNombre(nombre))){ toast(`«${nombre}» ya existe en la lista de predefinidos.`, true); inp.focus(); return; }
+    consPre.pre.push({ id: "tmp-" + (++consPre.seq), area_id: consPre.sel, nombre, tipo: consPre.tipo, tmp: true });
+  }
+  inp.value = "";
+  consPre.addOpen[kind] = false;
+  preRender();
+}
+
+function preEditarOk(){
+  const { kind, id, valor } = consPre.edit;
+  const nombre = consLimpio(valor);
+  if (!nombre){ toast("El nombre no puede quedar vacío.", true); return; }
+  const lista = kind === "area" ? consPre.areas : consPre.pre;
+  if (lista.some(x => String(x.id) !== String(id) && agNormNombre(x.nombre) === agNormNombre(nombre))){
+    toast(`«${nombre}» ya existe.`, true);
+    return;
+  }
+  const item = lista.find(x => String(x.id) === String(id));
+  if (item) item.nombre = nombre;
+  consPre.edit = null;
+  preRender();
+}
+
+function preEliminar(kind, id){
+  if (kind === "area"){
+    consPre.areas = consPre.areas.filter(a => String(a.id) !== String(id));
+    consPre.pre = consPre.pre.filter(p => String(p.area_id) !== String(id));
+    if (String(consPre.sel) === String(id)) consPre.sel = consPre.areas[0]?.id ?? null;
+  } else {
+    consPre.pre = consPre.pre.filter(p => String(p.id) !== String(id));
+  }
+  if (consPre.edit && String(consPre.edit.id) === String(id)) consPre.edit = null;
+  preRender();
+}
+
+function preRecargarDesdeBD(){
+  const clon = x => ({ ...x });
+  const areasO = consAreasDe(consPre.tipo).map(clon);
+  const ids = new Set(areasO.map(a => String(a.id)));
+  const preO = (state.consPredef || []).filter(p => ids.has(String(p.area_id))).map(clon);
+  consPre.orig = { areas: areasO, pre: preO };
+  consPre.areas = areasO.map(clon);
+  consPre.pre = preO.map(clon);
+  consPre.sel = areasO.some(a => String(a.id) === String(consPre.sel)) ? consPre.sel : (areasO[0]?.id ?? null);
+  consPre.edit = null;
+}
+
+async function preAplicar(){
+  if (!consPre || consPre.busy) return;
+  const d = prePendientes();
+  const tipo = consPre.tipo;
+  consPre.busy = true;
+  const btn = $("pre-guardar");
+  btn.disabled = true;
+  btn.textContent = "Guardando…";
+  let propagar = false;
+  try {
+    for (const p of d.preDel) await db.remove("consultorio_predefinidos", p.id);
+    for (const a of d.areasDel) await db.remove("consultorio_areas", a.id);
+
+    for (const a of d.areasRen){
+      const viejo = consPre.orig.areas.find(o => String(o.id) === String(a.id))?.nombre;
+      await db.update("consultorio_areas", a.id, { nombre: a.nombre });
+      /* El área se guarda como texto en cada consultorio: se actualiza para que no quede con el nombre viejo */
+      for (const c of state.consultorios || []){
+        if (c.area !== undefined && consTipoDe(c) === tipo && c.area === viejo){
+          await db.update("consultorios", c.id, { area: a.nombre });
+          propagar = true;
+        }
+      }
+    }
+
+    const mapa = {};
+    for (const a of d.areasAdd){
+      const fila = await db.insert("consultorio_areas", { nombre: a.nombre, tipo });
+      mapa[a.id] = fila.id;
+    }
+    for (const p of d.preRen) await db.update("consultorio_predefinidos", p.id, { nombre: p.nombre });
+    for (const p of d.preAdd){
+      await db.insert("consultorio_predefinidos", { area_id: mapa[p.area_id] ?? p.area_id, nombre: p.nombre, tipo });
+    }
+  } catch (err){
+    consPre.busy = false;
+    btn.textContent = "Guardar Cambios";
+    try { await consCargarPredef(); preRecargarDesdeBD(); } catch (_) {}
+    preRender();
+    toast("No se pudieron aplicar todos los cambios: " + (err?.message || "error") + ". Revisa la lista y repite lo que falte.", true);
+    return;
+  }
+
+  try { await consCargarPredef(); } catch (_) {}
+  if (propagar){
+    try { await syncAllData(); renderSaas(); } catch (_) {}
+    consRenderTabla();
+  }
+  consPre.busy = false;
+  preCerrar(true);
+  toast("Cambios guardados.");
+}
+
+function preCerrar(forzar = false){
+  if (!consPre) return;
+  if (!forzar && preTotal() > 0 && !confirm("Tienes cambios sin guardar. ¿Descartarlos?")) return;
+  $("dlg-cons-pre")?.close();
+}
+
+function openGestionPredefinidos(){
+  if (document.getElementById("dlg-cons-pre")) return;
+  const tipo = consUI.tipo;
+  consPre = { tipo, orig: { areas: [], pre: [] }, areas: [], pre: [], sel: null, qa: "", qp: "",
+              edit: null, addOpen: { area: false, pre: false }, seq: 0, busy: false };
+  preRecargarDesdeBD();
+  consPre.sel = consPre.areas[0]?.id ?? null;
+
+  const dlg = document.createElement("dialog");
+  dlg.id = "dlg-cons-pre";
+  dlg.className = "cs-dlg";
+  dlg.innerHTML = `
+    <div class="cs-dlg-head">
+      <div>
+        <h3>Gestionar Áreas y Nombres Predefinidos <span class="cs-badge">${esc(CONS_TIPO_PLURAL[tipo])}</span></h3>
+        <p>Agrega, edita o elimina áreas y los nombres predefinidos asociados a cada una.</p>
+      </div>
+      <button type="button" class="btn sm" id="pre-x" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="cs-dlg-body">
+      <section class="cs-col">
+        <div class="cs-col-h"><h4>Áreas</h4><button type="button" class="cs-plus" data-add-open="area" aria-label="Agregar área"><i data-lucide="plus"></i></button></div>
+        <label class="cs-search"><i data-lucide="search"></i><input type="search" id="pre-qa" placeholder="Buscar área..." autocomplete="off"></label>
+        <div class="cs-list" id="pre-list-areas"></div>
+        <div class="cs-collapse" id="pre-add-area"><div><div class="cs-addbox">
+          <input class="cs-in" id="pre-add-area-inp" placeholder="Nombre de la nueva área…" maxlength="60">
+          <button type="button" class="cs-b sv" data-add-save="area"><i data-lucide="save"></i> Guardar</button>
+          <button type="button" class="cs-trash" data-add-cancel="area" aria-label="Descartar"><i data-lucide="trash-2"></i></button>
+        </div></div></div>
+        <button type="button" class="cs-dashed" data-add-open="area"><i data-lucide="plus"></i> Agregar Área</button>
+      </section>
+
+      <section class="cs-col">
+        <div class="cs-col-h"><h4>Nombres Predefinidos <span class="cs-count" id="pre-count"></span></h4><button type="button" class="cs-plus" data-add-open="pre" aria-label="Agregar nombre"><i data-lucide="plus"></i></button></div>
+        <label class="cs-search"><i data-lucide="search"></i><input type="search" id="pre-qp" placeholder="Buscar nombre predefinido..." autocomplete="off"></label>
+        <div class="cs-list" id="pre-list-nombres"></div>
+        <div class="cs-collapse" id="pre-add-pre"><div><div class="cs-addbox">
+          <input class="cs-in" id="pre-add-pre-inp" placeholder="Nuevo nombre predefinido…" maxlength="60">
+          <button type="button" class="cs-b sv" data-add-save="pre"><i data-lucide="save"></i> Guardar</button>
+          <button type="button" class="cs-trash" data-add-cancel="pre" aria-label="Descartar"><i data-lucide="trash-2"></i></button>
+        </div></div></div>
+        <button type="button" class="cs-dashed" data-add-open="pre"><i data-lucide="plus"></i> Agregar Nombre Predefinido</button>
+      </section>
+    </div>
+    <div class="cs-dlg-foot">
+      <span class="cs-hint"><i data-lucide="info"></i><span>Selecciona un área a la izquierda para ver y gestionar sus nombres predefinidos.<b id="pre-pend"></b></span></span>
+      <div class="cs-foot-btns">
+        <button type="button" class="btn pri" id="pre-guardar" disabled>Guardar Cambios</button>
+        <button type="button" class="btn" id="pre-cerrar">Cerrar</button>
+      </div>
+    </div>`;
+  document.body.appendChild(dlg);
+
+  dlg.addEventListener("cancel", e => { e.preventDefault(); preCerrar(); });
+  dlg.addEventListener("close", () => {
+    dlg.remove();
+    consPre = null;
+    consRenderPredef();
+  });
+  $("pre-x").onclick = () => preCerrar();
+  $("pre-cerrar").onclick = () => preCerrar();
+  $("pre-guardar").onclick = () => preAplicar();
+  $("pre-qa").oninput = e => { consPre.qa = e.target.value; preRender(); $("pre-qa").focus(); };
+  $("pre-qp").oninput = e => { consPre.qp = e.target.value; preRender(); $("pre-qp").focus(); };
+
+  dlg.addEventListener("click", e => {
+    const t = e.target;
+    const abrir = t.closest("[data-add-open]");
+    if (abrir){ preAbrirAgregar(abrir.dataset.addOpen); return; }
+    const guardarAdd = t.closest("[data-add-save]");
+    if (guardarAdd){ preAgregar(guardarAdd.dataset.addSave); return; }
+    const cancelarAdd = t.closest("[data-add-cancel]");
+    if (cancelarAdd){ preCerrarAgregar(cancelarAdd.dataset.addCancel); return; }
+    const accion = t.closest("[data-pa]");
+    if (accion){
+      const kind = accion.dataset.pe, pa = accion.dataset.pa, id = accion.dataset.id;
+      if (pa === "edit"){
+        const lista = kind === "area" ? consPre.areas : consPre.pre;
+        const it = lista.find(x => String(x.id) === String(id));
+        if (it){ consPre.edit = { kind, id: it.id, valor: it.nombre }; preRender(); }
+      } else if (pa === "del"){ preEliminar(kind, id); }
+      else if (pa === "ok"){ preEditarOk(); }
+      else if (pa === "cancel"){ consPre.edit = null; preRender(); }
+      return;
+    }
+    const fila = t.closest("[data-sel-area]");
+    if (fila && !t.closest("input")){
+      consPre.sel = fila.dataset.selArea;
+      preRender();
+    }
+  });
+  dlg.addEventListener("input", e => {
+    if (e.target.matches("[data-edit-input]") && consPre.edit) consPre.edit.valor = e.target.value;
+  });
+  dlg.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    if (e.target.matches("[data-edit-input]")){ e.preventDefault(); preEditarOk(); }
+    else if (e.target.id === "pre-add-area-inp"){ e.preventDefault(); preAgregar("area"); }
+    else if (e.target.id === "pre-add-pre-inp"){ e.preventDefault(); preAgregar("pre"); }
+  });
+
+  dlg.showModal();
+  preRender();
 }
 
 async function cambiarEstadoConsultorio(id, nuevoEstado){
