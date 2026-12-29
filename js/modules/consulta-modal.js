@@ -514,7 +514,7 @@ async function cqGuardar(){
       diagnostico: ($("f-cons").elements.diagnostico?.value || "").trim(),
       tratamiento: ($("f-cons").elements.tratamiento?.value || "").trim()
     };
-    await db.insert("consultas", payload);
+    const filaConsulta = await db.insert("consultas", payload);
     if (peso) await db.update("mascotas", petId, { peso_kg: peso });
     log("Registró consulta", "consultas", motivo);
 
@@ -532,6 +532,11 @@ async function cqGuardar(){
     state.route = "historia";
     renderSaas();
     toast(nuevo ? "Paciente y consulta registrados." : "Consulta médica guardada.");
+    /* Además de ir a la historia clínica, abre la ventana «Editar Registro de Consulta» con lo recién guardado */
+    if (typeof openConsultaAtencion === "function" && filaConsulta?.id){
+      try { openConsultaAtencion({ consultaId: filaConsulta.id, petId }); }
+      catch (e){ console.error(e); }
+    }
   } catch (err){
     console.error(err);
     btn.disabled = false;

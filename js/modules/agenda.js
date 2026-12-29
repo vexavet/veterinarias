@@ -230,7 +230,10 @@ function viewAgenda(){
 
     <div class="grid-2" style="grid-template-columns:2fr 1fr;align-items:start">
       <div class="card">
-        <div class="card-body"><div id="fc-calendar"></div></div>
+        <div class="card-body">
+          <label class="ag-cerradas"><input type="checkbox" id="ag-ver-cerradas" ${state.agVerCerradas ? "checked" : ""} onchange="agToggleCerradas(this.checked)"> Mostrar citas finalizadas y canceladas</label>
+          <div id="fc-calendar"></div>
+        </div>
       </div>
 
       <div style="display:grid;gap:16px">
@@ -250,7 +253,7 @@ function viewAgenda(){
                 <div style="font-size:.8rem;color:#64748b;margin:3px 0 8px">${c.fecha_inicio ? toClinicDateTimeLocal(c.fecha_inicio).slice(11, 16) : ""} · ${esc(c.tipo_servicio)} · ${esc(c.consultorio || "Sin consultorio")}</div>
                 <div class="fila">
                   ${c.estado==="Confirmada" ? `<button class="btn sm" onclick="cambiarEstadoCita('${c.id}','En sala de espera')">Pasar a Sala</button>` : ""}
-                  ${c.estado!=="En consulta" ? `<button class="btn sm sec" onclick="cambiarEstadoCita('${c.id}','En consulta')">Atender</button>` : ""}
+                  ${c.estado!=="En consulta" ? `<button class="btn sm sec" onclick="atenderCita('${c.id}')">Atender</button>` : (/^consulta/i.test(c.tipo_servicio || "") ? `<button class="btn sm sec" onclick="atenderCita('${c.id}')">Abrir consulta</button>` : "")}
                   <button class="btn sm pri" onclick="cambiarEstadoCita('${c.id}','Completada')">Finalizar</button>
                 </div>
               </div>
@@ -317,30 +320,7 @@ function viewAgenda(){
       allDayText: "Todo el día",
       height: 620,
       selectable: true,
-      events: state.citas.map(c => {
-        const dtIni = parseInClinicTZ(c.fecha_inicio);
-        const dtFinDB = c.fecha_fin ? parseInClinicTZ(c.fecha_fin) : null;
-        const dtFin = (dtFinDB && !isNaN(dtFinDB) && dtFinDB > dtIni)
-          ? dtFinDB
-          : (!isNaN(dtIni) ? new Date(dtIni.getTime() + agDuracionMin(c.tipo_servicio) * 60000) : null);
-        /*return {
-          id: c.id,
-          title: `${c.mascota_nombre || "Paciente"} · ${c.tipo_servicio}`,
-          start: !isNaN(dtIni) ? toClinicDateTimeLocal(dtIni) : "",
-          end: (dtFin && !isNaN(dtFin)) ? toClinicDateTimeLocal(dtFin) : undefined,
-          backgroundColor: colorMap[c.tipo_servicio] || "#0d9488",
-          borderColor: colorMap[c.tipo_servicio] || "#0d9488"
-        };*/
-        const evColor = agColorServicio(c.tipo_servicio);
-        return {
-          id: c.id,
-          title: `${c.mascota_nombre || "Paciente"} · ${c.tipo_servicio}`,
-          start: !isNaN(dtIni) ? toClinicDateTimeLocal(dtIni) : "",
-          end: (dtFin && !isNaN(dtFin)) ? toClinicDateTimeLocal(dtFin) : undefined,
-          backgroundColor: evColor,
-          borderColor: evColor
-        };
-      }),
+      events: agEventosCalendario(),
       dateClick: info => {
         const raw = String(info.dateStr || "");
         const startDef = raw.length === 10
@@ -355,19 +335,50 @@ function viewAgenda(){
   }
 }
 
+/* Citas que ya no ocupan agenda: no se muestran en el calendario salvo que se pida */
+const AG_CITAS_CERRADAS = ["Completada", "Cancelada"];
+
+function agEventosCalendario(){
+  const verCerradas = Boolean(state.agVerCerradas);
+  return (state.citas || [])
+    .filter(c => verCerradas || !AG_CITAS_CERRADAS.includes(c.estado))
+    .map(c => {
+      const dtIni = parseInClinicTZ(c.fecha_inicio);
+      const dtFinDB = c.fecha_fin ? parseInClinicTZ(c.fecha_fin) : null;
+      const dtFin = (dtFinDB && !isNaN(dtFinDB) && dtFinDB > dtIni)
+        ? dtFinDB
+        : (!isNaN(dtIni) ? new Date(dtIni.getTime() + agDuracionMin(c.tipo_servicio) * 60000) : null);
+      const evColor = agColorServicio(c.tipo_servicio);
+      return {
+        id: c.id,
+        title: `${c.mascota_nombre || "Paciente"} · ${c.tipo_servicio}`,
+        start: !isNaN(dtIni) ? toClinicDateTimeLocal(dtIni) : "",
+        end: (dtFin && !isNaN(dtFin)) ? toClinicDateTimeLocal(dtFin) : undefined,
+        backgroundColor: evColor,
+        borderColor: evColor,
+        classNames: AG_CITAS_CERRADAS.includes(c.estado) ? ["fc-ev-cerrada"] : []
+      };
+    });
+}
+
+function agToggleCerradas(v){
+  state.agVerCerradas = Boolean(v);
+  if (fcInstance) fcInstance.setOption("events", agEventosCalendario());
+}
+
 async function cambiarEstadoCita(id, estado){
   const cita = state.citas.find(x => String(x.id) === String(id));
-  if (!cita) return;
+  if (!cita) return false;
   if (estado === "En consulta"){
     const cons = (state.consultorios || []).find(r => agNormNombre(r.nombre) === agNormNombre(cita.consultorio));
     if (cons && cons.estado === "Mantenimiento"){
       toast(`El consultorio "${cons.nombre}" está en mantenimiento. Asigna otro consultorio antes de pasar a consulta.`, true);
-      return;
+      return false;
     }
     const enCurso = agBuscarCitaEnConsulta(cita.consultorio, cita.id);
     if (enCurso){
       toast(`El consultorio "${cita.consultorio}" ya está ocupado con otra cita en consulta (${enCurso.mascota_nombre || "paciente"}).`, true);
-      return;
+      return false;
     }
   }
   try {
@@ -377,8 +388,10 @@ async function cambiarEstadoCita(id, estado){
     await sincronizarEstadoConsultorios();
     renderSaas();
     toast(`Cita marcada como: ${estado}`);
+    return true;
   } catch (err){
     toast("No se pudo cambiar el estado de la cita: " + (err?.message || "error"), true);
+    return false;
   }
 }
 

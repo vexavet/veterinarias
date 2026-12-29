@@ -57,6 +57,7 @@ function computeAlerts(){
       });
     }
   });
+  if (typeof eaAlertasControl === "function") alerts.push(...eaAlertasControl(todayStr, in15, petById));   // próximos controles de consulta
   alerts.push(...agRecordatoriosPendientes());
   return alerts;
 }
