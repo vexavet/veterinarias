@@ -433,6 +433,9 @@ function cqEnlazar(){
 }
 
 /* ---------- Guardado ---------- */
+/* Confirmación propia (si confirm.js no está cargado, usa la del navegador) */
+const cqAsk = o => typeof vxConfirm === "function" ? vxConfirm(o) : Promise.resolve(confirm(o.message));
+
 async function cqGuardar(){
   const aviso = (m, foco) => { toast(m, true); if (foco) $(foco)?.focus(); return false; };
 
@@ -470,7 +473,11 @@ async function cqGuardar(){
         cqNorm(m.nombre) === cqNorm(nuevo.nombre) &&
         cqNorm(m.duenio_nombre) === cqNorm(propietario?.nombre || nuevo.prop));
       if (duplicada){
-        if (!confirm(`Ya existe el paciente «${duplicada.nombre}» de ${duplicada.duenio_nombre}.\n\nAceptar: registrar la consulta en esa ficha.\nCancelar: volver y revisar los datos.`)){
+        if (!(await cqAsk({
+          title: "Paciente ya registrado",
+          message: `Ya existe el paciente «${duplicada.nombre}» de ${duplicada.duenio_nombre}.\n\n¿Registrar la consulta en esa ficha?`,
+          confirmText: "Registrar en esa ficha", cancelText: "Revisar datos"
+        }))){
           btn.disabled = false; return;
         }
         petId = String(duplicada.id);

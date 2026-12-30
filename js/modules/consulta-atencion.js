@@ -48,6 +48,13 @@ const EA_PLANTILLAS = {
 
 let ea = null;   // estado de la ventana abierta
 
+/* Confirmaciones propias de la app (si confirm.js no está cargado, usa las del navegador) */
+const eaAsk = o => typeof vxConfirm === "function" ? vxConfirm(o) : Promise.resolve(confirm(o.message));
+const eaAskCheck = async o => {
+  if (typeof vxConfirmCheck === "function") return vxConfirmCheck(o);
+  const ok = confirm(o.message);
+  return { ok, checked: ok && o.checkbox ? confirm(o.checkbox + "\n\nAceptar: sí · Cancelar: no") : false };
+};
 const eaEsConsulta = tipo => /^consulta/i.test(String(tipo || "").trim());
 const eaIcons = () => { if (typeof icons === "function") icons(); else window.lucide?.createIcons?.(); };
 const eaJSON = (v, vacio) => {
@@ -465,7 +472,7 @@ function eaEnlazar(){
     if (row && e.target.dataset.f){ ea.indic[Number(row.dataset.i)][e.target.dataset.f] = e.target.value; }
     eaResumen();
   });
-  form.addEventListener("change", e => {
+  form.addEventListener("change", async e => {
     const row = e.target.closest("#ea-ind-body tr");
     if (row && e.target.dataset.f){
       ea.indic[Number(row.dataset.i)][e.target.dataset.f] = e.target.value;
@@ -475,7 +482,12 @@ function eaEnlazar(){
     if (e.target.id === "ea-plantilla"){
       const plantilla = EA_PLANTILLAS[e.target.value];
       if (plantilla){
-        if (!ea.indic.length || confirm("Se reemplazarán las indicaciones actuales por la plantilla. ¿Continuar?")){
+        const seguir = !ea.indic.length || await eaAsk({
+          title: "Reemplazar indicaciones",
+          message: `Se reemplazarán las indicaciones actuales por la plantilla «${e.target.value}».\n\n¿Continuar?`,
+          confirmText: "Reemplazar"
+        });
+        if (seguir){
           ea.indic = plantilla.map(([cat, detalle, frecuencia, duracion, prioridad]) => ({ cat, detalle, frecuencia, duracion, prioridad }));
           eaRenderInd();
         }
@@ -1085,7 +1097,12 @@ function eaAbrirVistaPrevia(){
             cuerpo += `\n\nPDF de indicaciones (enlace válido por ${EA_LINK_DAYS_TXT}):\n${url}`;
           } catch (err){
             console.error(err);
-            if (!confirm(`No se pudo generar el PDF (${err?.message || "error"}).\n\n¿Enviar el correo solo con el texto?`)){ if (w) w.close(); return; }
+            const sinPdf = await eaAsk({
+              title: "No se pudo generar el PDF",
+              message: `${err?.message || "Error desconocido"}\n\n¿Enviar el correo solo con el texto?`,
+              confirmText: "Enviar sin PDF"
+            });
+            if (!sinPdf){ if (w) w.close(); return; }
           }
         }
         const q = encodeURIComponent;
@@ -1251,13 +1268,16 @@ async function eaEliminarConsulta(id){
   const adj = eaJSON(c.adjuntos, []);
   const meds = eaJSON(c.medicamentos, []).filter(m => m.medicacion_id && (state.medicacion || []).some(x => String(x.id) === String(m.medicacion_id)));
   const nombre = c.motivo || "sin motivo";
-  const msg = `¿Eliminar la consulta «${nombre}» del ${eaFechaCorta(c.fecha)}?` +
-    (adj.length ? `\n\nTambién se eliminarán ${adj.length} archivo${adj.length === 1 ? "" : "s"} adjunto${adj.length === 1 ? "" : "s"}.` : "") +
-    `\n\nEsta acción no se puede deshacer.`;
-  if (!confirm(msg)) return;
-  const quitarMeds = meds.length
-    ? confirm(`Esta consulta registró ${meds.length} medicamento${meds.length === 1 ? "" : "s"} en la pestaña Medicación.\n\n¿Quitar${meds.length === 1 ? "lo" : "los"} también?\n\nAceptar: quitar · Cancelar: conservar`)
-    : false;
+  const r = await eaAskCheck({
+    title: "Eliminar consulta",
+    message: `¿Eliminar la consulta «${nombre}» del ${eaFechaCorta(c.fecha)}?` +
+      (adj.length ? `\n\nTambién se eliminarán ${adj.length} archivo${adj.length === 1 ? "" : "s"} adjunto${adj.length === 1 ? "" : "s"}.` : "") +
+      `\n\nEsta acción no se puede deshacer.`,
+    confirmText: "Eliminar", danger: true,
+    checkbox: meds.length ? `Quitar también ${meds.length === 1 ? "el medicamento" : "los " + meds.length + " medicamentos"} que esta consulta registró en la pestaña Medicación` : ""
+  });
+  if (!r.ok) return;
+  const quitarMeds = meds.length > 0 && r.checked;
   try {
     await db.remove("consultas", id);
   } catch (err){

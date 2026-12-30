@@ -49,6 +49,9 @@ async function sincronizarEstadoConsultorios(){
 }
 
 /* ---------- Diálogo de confirmación propio (apilable sobre #dlg-saas) ---------- */
+/* Confirmación propia (promesa) sobre confirm.js; si no está cargado, usa la del navegador */
+const agAsk = o => typeof vxConfirm === "function" ? vxConfirm(o) : Promise.resolve(confirm(o.message));
+
 function ensureAgConfirmStyles(){
   if (document.getElementById("ag-confirm-styles")) return;
   const st = document.createElement("style");
@@ -194,6 +197,22 @@ const AG_SERVICIO_COLORES = {
 };
 const AG_PALETA_EXTRA = ["#0d9488", "#2563eb", "#7c3aed", "#d97706", "#0891b2", "#4f46e5", "#16a34a", "#db2777", "#ea580c", "#475569"];
 
+/* «Consulta» y «Consulta general» son el mismo servicio: se comparan sin tildes ni mayúsculas y sin el sufijo «general».
+   agTipoCanonico() devuelve el nombre tal como está hoy en el catálogo (AGENDA_TIPOS_CITA), así las citas antiguas
+   guardadas como «Consulta» se muestran, se colorean y se miden igual que las nuevas «Consulta general». */
+const agTipoClave = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " ").replace(/ general$/, "");
+function agTipoCanonico(tipo){
+  const lista = typeof AGENDA_TIPOS_CITA !== "undefined" ? AGENDA_TIPOS_CITA : [];
+  return lista.find(t => agTipoClave(t) === agTipoClave(tipo)) || tipo || "";
+}
+/* Opciones del desplegable «Tipo de servicio»: si la cita trae un tipo que ya no está en el catálogo, se conserva como opción extra */
+function agTiposOpcionesHTML(actual){
+  const lista = typeof AGENDA_TIPOS_CITA !== "undefined" ? AGENDA_TIPOS_CITA : [];
+  const sel = agTipoCanonico(actual);
+  const opciones = sel && !lista.includes(sel) ? [sel, ...lista] : lista;
+  return opciones.map(t => `<option ${sel === t ? "selected" : ""}>${esc(t)}</option>`).join("");
+}
+
 function agColorServicio(tipo){
   const key = typeof agNormBusqueda === "function"
     ? agNormBusqueda(tipo)
@@ -250,7 +269,7 @@ function viewAgenda(){
                   <strong>${esc(c.mascota_nombre)}</strong>
                   <span class="badge ${c.estado==="En consulta"?"b-teal":c.estado==="En sala de espera"?"b-warn":"b-info"}">${esc(c.estado)}</span>
                 </div>
-                <div style="font-size:.8rem;color:#64748b;margin:3px 0 8px">${c.fecha_inicio ? toClinicDateTimeLocal(c.fecha_inicio).slice(11, 16) : ""} · ${esc(c.tipo_servicio)} · ${esc(c.consultorio || "Sin consultorio")}</div>
+                <div style="font-size:.8rem;color:#64748b;margin:3px 0 8px">${c.fecha_inicio ? toClinicDateTimeLocal(c.fecha_inicio).slice(11, 16) : ""} · ${esc(agTipoCanonico(c.tipo_servicio))} · ${esc(c.consultorio || "Sin consultorio")}</div>
                 <div class="fila">
                   ${c.estado==="Confirmada" ? `<button class="btn sm" onclick="cambiarEstadoCita('${c.id}','En sala de espera')">Pasar a Sala</button>` : ""}
                   ${c.estado!=="En consulta" ? `<button class="btn sm sec" onclick="atenderCita('${c.id}')">Atender</button>` : (/^consulta/i.test(c.tipo_servicio || "") ? `<button class="btn sm sec" onclick="atenderCita('${c.id}')">Abrir consulta</button>` : "")}
@@ -347,11 +366,11 @@ function agEventosCalendario(){
       const dtFinDB = c.fecha_fin ? parseInClinicTZ(c.fecha_fin) : null;
       const dtFin = (dtFinDB && !isNaN(dtFinDB) && dtFinDB > dtIni)
         ? dtFinDB
-        : (!isNaN(dtIni) ? new Date(dtIni.getTime() + agDuracionMin(c.tipo_servicio) * 60000) : null);
+        : (!isNaN(dtIni) ? new Date(dtIni.getTime() + agDuracionMin(agTipoCanonico(c.tipo_servicio)) * 60000) : null);
       const evColor = agColorServicio(c.tipo_servicio);
       return {
         id: c.id,
-        title: `${c.mascota_nombre || "Paciente"} · ${c.tipo_servicio}`,
+        title: `${c.mascota_nombre || "Paciente"} · ${agTipoCanonico(c.tipo_servicio)}`,
         start: !isNaN(dtIni) ? toClinicDateTimeLocal(dtIni) : "",
         end: (dtFin && !isNaN(dtFin)) ? toClinicDateTimeLocal(dtFin) : undefined,
         backgroundColor: evColor,
@@ -973,9 +992,13 @@ async function preAplicar(){
   toast("Cambios guardados.");
 }
 
-function preCerrar(forzar = false){
+async function preCerrar(forzar = false){
   if (!consPre) return;
-  if (!forzar && preTotal() > 0 && !confirm("Tienes cambios sin guardar. ¿Descartarlos?")) return;
+  if (!forzar && preTotal() > 0 && !(await agAsk({
+    title: "Cambios sin guardar",
+    message: "Tienes cambios sin guardar en los nombres predefinidos.\n\n¿Descartarlos?",
+    confirmText: "Descartar", danger: true
+  }))) return;
   $("dlg-cons-pre")?.close();
 }
 
@@ -1339,7 +1362,7 @@ function openCitaModal(id = null, defaultStart = ""){
               <div>
                 <label>Tipo de Servicio *</label>
                 <select name="tipo_servicio">
-                  ${AGENDA_TIPOS_CITA.map(s => `<option ${c?.tipo_servicio===s?"selected":""}>${s}</option>`).join("")}
+                  ${agTiposOpcionesHTML(c?.tipo_servicio)}
                 </select>
               </div>
               <div>
@@ -1648,7 +1671,11 @@ function openCitaModal(id = null, defaultStart = ""){
       toast(`${vet} ya tiene una cita a las ${toClinicDateTimeLocal(choque.fecha_inicio).slice(11, 16)} (${choque.mascota_nombre || "paciente"}) que se cruza con este horario.`, true);
       return;
     }
-    if (!agDentroDeHorario(start, end) && !confirm("La cita queda fuera del horario de atención configurado. ¿Agendarla de todos modos?")) return;
+    if (!agDentroDeHorario(start, end) && !(await agAsk({
+      title: "Fuera del horario de atención",
+      message: "La cita queda fuera del horario de atención configurado.\n\n¿Agendarla de todos modos?",
+      confirmText: "Agendar de todos modos"
+    }))) return;
 
     const fechaInicioISO = toDBISO(start);
     const fechaFinISO = toDBISO(end);
@@ -1678,7 +1705,11 @@ function openCitaModal(id = null, defaultStart = ""){
           cqNorm(m.duenio_nombre) === cqNorm(propietario?.nombre || nuevo.prop));
 
         if (duplicada){
-          if (!confirm(`Ya existe el paciente «${duplicada.nombre}» de ${duplicada.duenio_nombre}.\n\nAceptar: agendar la cita en esa ficha.\nCancelar: volver y revisar los datos.`)){
+          if (!(await agAsk({
+            title: "Paciente ya registrado",
+            message: `Ya existe el paciente «${duplicada.nombre}» de ${duplicada.duenio_nombre}.\n\n¿Agendar la cita en esa ficha?`,
+            confirmText: "Agendar en esa ficha", cancelText: "Revisar datos"
+          }))){
             if (submitBtn) submitBtn.disabled = false;
             return;
           }

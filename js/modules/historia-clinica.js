@@ -42,7 +42,7 @@ function viewHistoriaClinica(){
   let tabBody = "";
   if (state.clinTab === "cronologia"){
     const events = [
-      ...cons.map(x => ({ tipo: "consulta", id: x.id, date: x.fecha, type: "Consulta", badge: "b-teal", title: x.motivo || "Consulta General", detail: `Dx: ${x.diagnostico || "—"} · Tx: ${x.tratamiento || "—"}` })),
+      ...cons.map(x => ({ tipo: "consulta", id: x.id, date: x.fecha, type: "Consulta", badge: "b-teal", title: x.motivo || "Consulta general", detail: `Dx: ${x.diagnostico || "—"} · Tx: ${x.tratamiento || "—"}` })),
       ...vacs.map(x => ({ tipo: "vacuna", id: x.id, date: x.fecha, type: "Vacuna", badge: "b-info", title: x.vacuna, detail: `Lote: ${x.lote || "—"} · Próxima: ${fecha(x.proxima_dosis)}` })),
       ...desp.map(x => ({ tipo: "desp", id: x.id, date: x.fecha, type: "Desparasitación", badge: "b-warn", title: x.producto, detail: `Dosis: ${x.dosis || "—"} · Próxima: ${fecha(x.proxima_dosis)}` })),
       ...cirs.map(x => ({ tipo: "cirugia", id: x.id, date: x.fecha, type: "Cirugía", badge: "b-err", title: x.procedimiento, detail: `Cirujano: ${x.cirujano || "—"} · ${x.notas || ""}` })),
@@ -595,7 +595,11 @@ async function eliminarExamen(id){
   const ex = (state.examenes || []).find(x => String(x.id) === String(id));
   if (!ex) return;
   const nombre = ex.tipo_examen ?? ex.tipo ?? "este examen";
-  if (!confirm(`¿Eliminar el examen «${nombre}»${ex.archivo_path ? " y su PDF adjunto" : ""}?\n\nEsta acción no se puede deshacer.`)) return;
+  if (!(await hcAsk({
+    title: "Eliminar examen",
+    message: `¿Eliminar el examen «${nombre}»${ex.archivo_path ? " y su PDF adjunto" : ""}?\n\nEsta acción no se puede deshacer.`,
+    confirmText: "Eliminar", danger: true
+  }))) return;
   try {
     await db.remove("examenes", id);
   } catch (err){
@@ -692,6 +696,8 @@ const HC_TIPOS = {
   proc:       { tabla: "procedimientos_mascota", etiqueta: "el procedimiento",   nombre: r => r.nombre_procedimiento, lista: () => state.procMascota }
 };
 
+/* Confirmación propia de la app (si el módulo no está cargado, usa la del navegador) */
+const hcAsk = o => typeof vxConfirm === "function" ? vxConfirm(o) : Promise.resolve(confirm(o.message));
 const hcBuscar = (lista, id) => (lista || []).find(x => String(x.id) === String(id)) || null;
 const hcFecha = f => f ? String(f).slice(0, 10) : hoy();
 const hcLista = v => Array.isArray(v) ? v : (typeof v === "string" && v ? (() => { try { return JSON.parse(v); } catch { return []; } })() : []);
@@ -751,7 +757,11 @@ async function hcEliminar(tipo, id){
   const r = t && hcBuscar(t.lista(), id);
   if (!r) return;
   const nombre = t.nombre(r) || "";
-  if (!confirm(`¿Eliminar ${t.etiqueta} «${nombre}»?\n\nEsta acción no se puede deshacer.`)) return;
+  if (!(await hcAsk({
+    title: "Eliminar " + t.etiqueta.replace(/^(el|la) /, ""),
+    message: `¿Eliminar ${t.etiqueta} «${nombre}»?\n\nEsta acción no se puede deshacer.`,
+    confirmText: "Eliminar", danger: true
+  }))) return;
   try {
     await db.remove(t.tabla, id);
   } catch (err){

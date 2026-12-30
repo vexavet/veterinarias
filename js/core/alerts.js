@@ -51,7 +51,7 @@ function computeAlerts(){
       alerts.push({
         type: "info",
         cat: "Cita Hoy",
-        title: `${c.mascota_nombre || "Paciente"} · ${c.tipo_servicio}`,
+        title: `${c.mascota_nombre || "Paciente"} · ${typeof agTipoCanonico === "function" ? agTipoCanonico(c.tipo_servicio) : c.tipo_servicio}`,
         desc: `${fechaHora(c.fecha_inicio)} (${c.estado})`,
         route: "agenda"
       });
