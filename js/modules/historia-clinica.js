@@ -33,23 +33,29 @@ function viewHistoriaClinica(){
     { id: "documentos", label: `Documentos y Recetas (${docs.length})` }
   ];
 
+  /* Filas clicables (abren la ventana de edición) con una ✕ para eliminar */
+  const hcAttrs = (tipo, id) => `tabindex="0" role="button" data-hc-open="${tipo}" data-hc-id="${esc(id)}"`;
+  const hcXBtn = (tipo, id, nombre) => `<button type="button" class="hc-x" data-hc-del="${tipo}" data-hc-id="${esc(id)}" aria-label="Eliminar ${esc(nombre || "registro")}" title="Eliminar"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>`;
+  const hcX = (tipo, id, nombre) => `<td class="hc-x-td">${hcXBtn(tipo, id, nombre)}</td>`;
+  const hcXTh = `<th class="hc-x-th"></th>`;
+
   let tabBody = "";
   if (state.clinTab === "cronologia"){
     const events = [
-      ...cons.map(x => ({ date: x.fecha, type: "Consulta", badge: "b-teal", title: x.motivo || "Consulta General", detail: `Dx: ${x.diagnostico || "—"} · Tx: ${x.tratamiento || "—"}` })),
-      ...vacs.map(x => ({ date: x.fecha, type: "Vacuna", badge: "b-info", title: x.vacuna, detail: `Lote: ${x.lote || "—"} · Próxima: ${fecha(x.proxima_dosis)}` })),
-      ...desp.map(x => ({ date: x.fecha, type: "Desparasitación", badge: "b-warn", title: x.producto, detail: `Dosis: ${x.dosis || "—"} · Próxima: ${fecha(x.proxima_dosis)}` })),
-      ...cirs.map(x => ({ date: x.fecha, type: "Cirugía", badge: "b-err", title: x.procedimiento, detail: `Cirujano: ${x.cirujano || "—"} · ${x.notas || ""}` })),
-      ...procs.map(x => ({ date: x.fecha, type: "Procedimiento", badge: "b-gray", title: x.nombre_procedimiento, detail: x.notas || "" }))
+      ...cons.map(x => ({ tipo: "consulta", id: x.id, date: x.fecha, type: "Consulta", badge: "b-teal", title: x.motivo || "Consulta General", detail: `Dx: ${x.diagnostico || "—"} · Tx: ${x.tratamiento || "—"}` })),
+      ...vacs.map(x => ({ tipo: "vacuna", id: x.id, date: x.fecha, type: "Vacuna", badge: "b-info", title: x.vacuna, detail: `Lote: ${x.lote || "—"} · Próxima: ${fecha(x.proxima_dosis)}` })),
+      ...desp.map(x => ({ tipo: "desp", id: x.id, date: x.fecha, type: "Desparasitación", badge: "b-warn", title: x.producto, detail: `Dosis: ${x.dosis || "—"} · Próxima: ${fecha(x.proxima_dosis)}` })),
+      ...cirs.map(x => ({ tipo: "cirugia", id: x.id, date: x.fecha, type: "Cirugía", badge: "b-err", title: x.procedimiento, detail: `Cirujano: ${x.cirujano || "—"} · ${x.notas || ""}` })),
+      ...procs.map(x => ({ tipo: "proc", id: x.id, date: x.fecha, type: "Procedimiento", badge: "b-gray", title: x.nombre_procedimiento, detail: x.notas || "" }))
     ].sort((a,b) => String(b.date||"").localeCompare(String(a.date||"")));
 
     tabBody = events.length
       ? `<div class="timeline">${events.map(ev => `
-          <div class="tl-item">
+          <div class="tl-item hc-row" ${hcAttrs(ev.tipo, ev.id)}>
             <span class="tl-dot"></span>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px">
               <div><span class="badge ${ev.badge}">${ev.type}</span> <strong style="margin-left:6px">${esc(ev.title)}</strong></div>
-              <span style="font-size:.78rem;color:#64748b">${fecha(ev.date)}</span>
+              <div style="display:flex;align-items:center;gap:8px"><span style="font-size:.78rem;color:#64748b">${fecha(ev.date)}</span>${hcXBtn(ev.tipo, ev.id, ev.title)}</div>
             </div>
             <div style="font-size:.86rem;color:#334155">${esc(ev.detail)}</div>
           </div>
@@ -59,79 +65,80 @@ function viewHistoriaClinica(){
     tabBody = `
       <div style="margin-bottom:12px"><button class="btn pri sm" onclick="openConsultaModal('${pid}')">+ Nueva Consulta Médica</button></div>
       <div class="tbl-wrap"><table class="saas-tbl">
-        <thead><tr><th>Fecha</th><th>Motivo / Anamnesis</th><th>Signos Vitales</th><th>Diagnóstico</th><th>Tratamiento / Receta</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Motivo / Anamnesis</th><th>Signos Vitales</th><th>Diagnóstico</th><th>Tratamiento / Receta</th>${hcXTh}</tr></thead>
         <tbody>
-          ${cons.map(c => `<tr>
+          ${cons.map(c => `<tr class="hc-row" ${hcAttrs("consulta", c.id)}>
             <td><strong>${fecha(c.fecha)}${c.hora ? " · " + esc(c.hora) : ""}</strong><div style="font-size:.75rem;color:#64748b">${esc(c.veterinario||"")}</div></td>
             <td><strong>${esc(c.motivo)}</strong><div style="font-size:.78rem;color:#64748b">${esc(c.anamnesis||"")}</div></td>
             <td style="font-size:.8rem">${c.peso_kg?`Peso: ${c.peso_kg}kg<br>`:""}${c.temperatura?`Temp: ${c.temperatura}°C<br>`:""}${c.frecuencia_cardiaca?`FC: ${c.frecuencia_cardiaca}lpm`:""}</td>
             <td>${esc(c.diagnostico || "—")}</td>
             <td>${esc(c.tratamiento || "—")}</td>
-          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px">Sin consultas registradas.</td></tr>`}
+            ${hcX("consulta", c.id, c.motivo)}
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px">Sin consultas registradas.</td></tr>`}
         </tbody>
       </table></div>`;
   } else if (state.clinTab === "vacunas"){
     tabBody = `
       <div style="margin-bottom:12px"><button class="btn pri sm" onclick="openVacunaModal('${pid}')">+ Registrar Vacuna</button></div>
       <div class="tbl-wrap"><table class="saas-tbl">
-        <thead><tr><th>Vacuna</th><th>Fecha Aplicación</th><th>Próxima Dosis</th><th>Lote / Laboratorio</th><th>Veterinario</th></tr></thead>
+        <thead><tr><th>Vacuna</th><th>Fecha Aplicación</th><th>Próxima Dosis</th><th>Lote / Laboratorio</th><th>Veterinario</th>${hcXTh}</tr></thead>
         <tbody>
-          ${vacs.map(v => `<tr>
+          ${vacs.map(v => `<tr class="hc-row" ${hcAttrs("vacuna", v.id)}>
             <td><strong>${esc(v.vacuna)}</strong></td>
             <td>${fecha(v.fecha)}</td>
             <td>${v.proxima_dosis ? `<span class="badge ${v.proxima_dosis < hoy() ? "b-err" : "b-ok"}">${fecha(v.proxima_dosis)}</span>` : "—"}</td>
             <td>${esc(v.lote || "—")}</td>
             <td>${esc(v.veterinario || "—")}</td>
-          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px">Sin vacunas registradas.</td></tr>`}
+            ${hcX("vacuna", v.id, v.vacuna)}
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px">Sin vacunas registradas.</td></tr>`}
         </tbody>
       </table></div>`;
   } else if (state.clinTab === "desparasitacion"){
     tabBody = `
       <div style="margin-bottom:12px"><button class="btn pri sm" onclick="openDespModal('${pid}')">+ Registrar Desparasitación</button></div>
       <div class="tbl-wrap"><table class="saas-tbl">
-        <thead><tr><th>Producto</th><th>Tipo</th><th>Dosis / Peso</th><th>Fecha</th><th>Próxima Dosis</th></tr></thead>
+        <thead><tr><th>Producto</th><th>Tipo</th><th>Dosis / Peso</th><th>Fecha</th><th>Próxima Dosis</th>${hcXTh}</tr></thead>
         <tbody>
-          ${desp.map(d => `<tr>
+          ${desp.map(d => `<tr class="hc-row" ${hcAttrs("desp", d.id)}>
             <td><strong>${esc(d.producto)}</strong></td>
             <td>${esc(d.tipo || "Interna")}</td>
             <td>${esc(d.dosis || "—")}</td>
             <td>${fecha(d.fecha)}</td>
             <td>${fecha(d.proxima_dosis)}</td>
-          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px">Sin desparasitaciones registradas.</td></tr>`}
+            ${hcX("desp", d.id, d.producto)}
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px">Sin desparasitaciones registradas.</td></tr>`}
         </tbody>
       </table></div>`;
   } else if (state.clinTab === "cirugias"){
     tabBody = `
       <div style="margin-bottom:12px"><button class="btn pri sm" onclick="openCirugiaModal('${pid}')">+ Registrar Cirugía</button></div>
       <div class="tbl-wrap"><table class="saas-tbl">
-        <thead><tr><th>Fecha</th><th>Procedimiento Quirúrgico</th><th>Anestesia</th><th>Cirujano</th><th>Notas Postoperatorias</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Procedimiento Quirúrgico</th><th>Anestesia</th><th>Cirujano</th><th>Notas Postoperatorias</th>${hcXTh}</tr></thead>
         <tbody>
-          ${cirs.map(c => `<tr>
+          ${cirs.map(c => `<tr class="hc-row" ${hcAttrs("cirugia", c.id)}>
             <td>${fecha(c.fecha)}</td>
             <td><strong>${esc(c.procedimiento)}</strong></td>
             <td>${esc(c.anestesia || "—")}</td>
             <td>${esc(c.cirujano || "—")}</td>
             <td>${esc(c.notas || "—")}</td>
-          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px">Sin cirugías registradas.</td></tr>`}
+            ${hcX("cirugia", c.id, c.procedimiento)}
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px">Sin cirugías registradas.</td></tr>`}
         </tbody>
       </table></div>`;
   } else if (state.clinTab === "examenes"){
     tabBody = `
       <div style="margin-bottom:12px"><button class="btn pri sm" onclick="openExamenModal('${pid}')">+ Registrar Examen / Laboratorio</button></div>
       <div class="tbl-wrap"><table class="saas-tbl">
-        <thead><tr><th>Fecha</th><th>Tipo de Examen</th><th>Resultados / Hallazgos</th><th>Adjunto</th><th>Acciones</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Tipo de Examen</th><th>Resultados / Hallazgos</th><th>Adjunto</th>${hcXTh}</tr></thead>
         <tbody>
-          ${exas.map(ex => `<tr>
+          ${exas.map(ex => `<tr class="hc-row" ${hcAttrs("examen", ex.id)}>
             <td>${fecha(ex.fecha)}</td>
             <td><strong>${esc(ex.tipo_examen ?? ex.tipo ?? "—")}</strong></td>
             <td>${esc(ex.resultados ?? ex.resultado ?? "—")}</td>
             <td>${ex.archivo_path
               ? `<button type="button" class="btn sm" title="${esc(ex.archivo_nombre || "PDF")}" onclick="verExamenPDF('${esc(ex.id)}')">Ver PDF</button>`
               : ex.archivo_url ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(ex.archivo_url)}">Ver Archivo</a>` : "—"}</td>
-            <td><div class="vx-row-acts">
-              <button type="button" class="btn sm" onclick="openExamenModal('${pid}', '${esc(ex.id)}')">Editar</button>
-              <button type="button" class="btn sm pel" onclick="eliminarExamen('${esc(ex.id)}')">Eliminar</button>
-            </div></td>
+            ${hcX("examen", ex.id, ex.tipo_examen ?? ex.tipo)}
           </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px">Sin exámenes registrados.</td></tr>`}
         </tbody>
       </table></div>`;
@@ -139,15 +146,16 @@ function viewHistoriaClinica(){
     tabBody = `
       <div style="margin-bottom:12px"><button class="btn pri sm" onclick="openMedicacionModal('${pid}')">+ Prescribir Medicación</button></div>
       <div class="tbl-wrap"><table class="saas-tbl">
-        <thead><tr><th>Medicamento</th><th>Dosis</th><th>Frecuencia</th><th>Duración</th><th>Inicio</th></tr></thead>
+        <thead><tr><th>Medicamento</th><th>Dosis</th><th>Frecuencia</th><th>Duración</th><th>Inicio</th>${hcXTh}</tr></thead>
         <tbody>
-          ${meds.map(md => `<tr>
+          ${meds.map(md => `<tr class="hc-row" ${hcAttrs("medicacion", md.id)}>
             <td><strong>${esc(md.medicamento)}</strong></td>
             <td>${esc(md.dosis)}</td>
             <td>${esc(md.frecuencia)}</td>
             <td>${esc(md.duracion || "—")}</td>
             <td>${fecha(md.fecha_inicio)}</td>
-          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px">Sin prescripciones activas.</td></tr>`}
+            ${hcX("medicacion", md.id, md.medicamento)}
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px">Sin prescripciones activas.</td></tr>`}
         </tbody>
       </table></div>`;
   } else if (state.clinTab === "documentos"){
@@ -158,15 +166,16 @@ function viewHistoriaClinica(){
         <button class="btn sm" onclick="openDocModal('${pid}','Certificado de Salud')">+ Certificado de Salud</button>
       </div>
       <div class="tbl-wrap"><table class="saas-tbl">
-        <thead><tr><th>Fecha</th><th>Tipo</th><th>Título</th><th>Contenido</th><th>Imprimir</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Tipo</th><th>Título</th><th>Contenido</th><th>Imprimir</th>${hcXTh}</tr></thead>
         <tbody>
-          ${docs.map(dc => `<tr>
+          ${docs.map(dc => `<tr class="hc-row" ${hcAttrs("doc", dc.id)}>
             <td>${fecha(dc.fecha)}</td>
             <td><span class="badge b-info">${esc(dc.tipo)}</span></td>
             <td><strong>${esc(dc.titulo)}</strong></td>
             <td style="max-width:340px;white-space:pre-wrap;font-size:.82rem">${esc(dc.contenido)}</td>
             <td><button class="btn sm" onclick="window.print()">Imprimir</button></td>
-          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px">Sin documentos clínicos emitidos.</td></tr>`}
+            ${hcX("doc", dc.id, dc.titulo)}
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px">Sin documentos clínicos emitidos.</td></tr>`}
         </tbody>
       </table></div>`;
   }
@@ -224,6 +233,7 @@ function viewHistoriaClinica(){
 
   $("hc-pet-select").onchange = e => { state.selectedPetId = e.target.value; viewHistoriaClinica(); };
   document.querySelectorAll("[data-ctab]").forEach(b => b.onclick = () => { state.clinTab = b.dataset.ctab; viewHistoriaClinica(); });
+  hcEnlazar();
 }
 
 /* Modales Clínicos */
@@ -269,88 +279,104 @@ function openConsultaModal(petId = null){
   };
 }
 */
-function openVacunaModal(pid){
+function openVacunaModal(pid, id = null){
+  const r = id ? hcBuscar(state.vacunas, id) : null;
+  if (id && !r){ toast("No se encontró el registro.", true); return; }
   openModal({
-    title: "Registrar Vacuna",
-    size:"wide",
+    title: r ? "Editar Vacuna" : "Registrar Vacuna",
     bodyHTML: `
       <form id="f-vac" class="form-grid">
-        <div class="full"><label>Vacuna *</label><input name="vacuna" list="dl-v" required><datalist id="dl-v"><option>Séxtuple / Óctuple Canina</option><option>Antirrábica</option><option>Triple Felina</option><option>Leucemia Felina (FeLV)</option><option>Bordetella (Tos de perreras)</option></datalist></div>
-        <div><label>Fecha Aplicación *</label><input type="date" name="fecha" value="${hoy()}" required></div>
-        <div><label>Próxima Dosis / Refuerzo</label><input type="date" name="proxima_dosis"></div>
-        <div><label>Lote / Serie</label><input name="lote"></div>
-        <div><label>Veterinario</label><input name="veterinario" value="${esc(perfil.nombre)}"></div>
+        <div class="full"><label>Vacuna *</label><input name="vacuna" list="dl-v" required value="${esc(r?.vacuna || "")}"><datalist id="dl-v"><option>Séxtuple / Óctuple Canina</option><option>Antirrábica</option><option>Triple Felina</option><option>Leucemia Felina (FeLV)</option><option>Bordetella (Tos de perreras)</option></datalist></div>
+        <div><label>Fecha Aplicación *</label><input type="date" name="fecha" value="${esc(hcFecha(r?.fecha))}" required></div>
+        <div><label>Próxima Dosis / Refuerzo</label><input type="date" name="proxima_dosis" value="${esc(r?.proxima_dosis ? String(r.proxima_dosis).slice(0, 10) : "")}"></div>
+        <div><label>Lote / Serie</label><input name="lote" value="${esc(r?.lote || "")}"></div>
+        <div><label>Veterinario</label><input name="veterinario" value="${esc(r ? (r.veterinario || "") : perfil.nombre)}"></div>
       </form>
     `,
-    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-vac" class="btn pri">Guardar Vacuna</button>`
+    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-vac" class="btn pri">${r ? "Guardar Cambios" : "Guardar Vacuna"}</button>`
   });
   $("f-vac").onsubmit = async e => {
     e.preventDefault();
     const payload = { mascota_id: pid, ...Object.fromEntries(new FormData(e.target)) };
     payload.proxima_dosis = payload.proxima_dosis || null;
-    await db.insert("vacunas", payload);
-    await vxVincularARecibo("vacunaciones", payload, pid);
-    await db.update("mascotas", pid, { vacunas_al_dia: true });
-    log("Aplicó vacuna", "vacunas", payload.vacuna);
+    if (r){
+      await db.update("vacunas", r.id, payload);
+      log("Editó vacuna", "vacunas", payload.vacuna);
+    } else {
+      await db.insert("vacunas", payload);
+      await vxVincularARecibo("vacunaciones", payload, pid);
+      await db.update("mascotas", pid, { vacunas_al_dia: true });
+      log("Aplicó vacuna", "vacunas", payload.vacuna);
+    }
     closeModal();
     await syncAllData();
     renderSaas();
-    toast("Vacuna registrada.");
+    toast(r ? "Vacuna actualizada." : "Vacuna registrada.");
   };
 }
 
-function openDespModal(pid){
+function openDespModal(pid, id = null){
+  const r = id ? hcBuscar(state.desparasitaciones, id) : null;
+  if (id && !r){ toast("No se encontró el registro.", true); return; }
   openModal({
-    title: "Registrar Desparasitación",
-    size:"wide",
+    title: r ? "Editar Desparasitación" : "Registrar Desparasitación",
     bodyHTML: `
       <form id="f-desp" class="form-grid">
-        <div><label>Producto *</label><input name="producto" required placeholder="Ej. Bravecto, Drontal, NexGard"></div>
-        <div><label>Tipo</label><select name="tipo"><option>Interna</option><option>Externa</option><option>Interna y Externa</option></select></div>
-        <div><label>Dosis Administrada</label><input name="dosis" placeholder="1 tableta / 1 pipeta"></div>
-        <div><label>Fecha *</label><input type="date" name="fecha" value="${hoy()}" required></div>
-        <div class="full"><label>Próxima Aplicación</label><input type="date" name="proxima_dosis"></div>
+        <div><label>Producto *</label><input name="producto" required placeholder="Ej. Bravecto, Drontal, NexGard" value="${esc(r?.producto || "")}"></div>
+        <div><label>Tipo</label><select name="tipo">${["Interna", "Externa", "Interna y Externa"].map(o => `<option ${(r?.tipo || "Interna") === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>
+        <div><label>Dosis Administrada</label><input name="dosis" placeholder="1 tableta / 1 pipeta" value="${esc(r?.dosis || "")}"></div>
+        <div><label>Fecha *</label><input type="date" name="fecha" value="${esc(hcFecha(r?.fecha))}" required></div>
+        <div class="full"><label>Próxima Aplicación</label><input type="date" name="proxima_dosis" value="${esc(r?.proxima_dosis ? String(r.proxima_dosis).slice(0, 10) : "")}"></div>
       </form>
     `,
-    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-desp" class="btn pri">Guardar</button>`
+    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-desp" class="btn pri">${r ? "Guardar Cambios" : "Guardar"}</button>`
   });
   $("f-desp").onsubmit = async e => {
     e.preventDefault();
     const payload = { mascota_id: pid, ...Object.fromEntries(new FormData(e.target)) };
     payload.proxima_dosis = payload.proxima_dosis || null;
-    await db.insert("desparasitaciones", payload);
-    await vxVincularARecibo("desparasitaciones", payload, pid);
+    if (r){
+      await db.update("desparasitaciones", r.id, payload);
+    } else {
+      await db.insert("desparasitaciones", payload);
+      await vxVincularARecibo("desparasitaciones", payload, pid);
+    }
     closeModal();
     await syncAllData();
     renderSaas();
-    toast("Desparasitación registrada.");
+    toast(r ? "Desparasitación actualizada." : "Desparasitación registrada.");
   };
 }
 
-function openCirugiaModal(pid){
+function openCirugiaModal(pid, id = null){
+  const r = id ? hcBuscar(state.cirugias, id) : null;
+  if (id && !r){ toast("No se encontró el registro.", true); return; }
   openModal({
-    title: "Registrar Procedimiento Quirúrgico",
-    size:"wide",
+    title: r ? "Editar Procedimiento Quirúrgico" : "Registrar Procedimiento Quirúrgico",
     bodyHTML: `
       <form id="f-cir" class="form-grid">
-        <div class="full"><label>Cirugía / Intervención *</label><input name="procedimiento" required placeholder="Ej. Ovariohisterectomía, Orquiectomía, Profilaxis dental"></div>
-        <div><label>Fecha *</label><input type="date" name="fecha" value="${hoy()}" required></div>
-        <div><label>Protocolo Anestésico</label><input name="anestesia" placeholder="Inhalatoria / Disociativa"></div>
-        <div class="full"><label>Cirujano Responsable</label><input name="cirujano" value="${esc(perfil.nombre)}"></div>
-        <div class="full"><label>Descripción Quirúrgica y Cuidados Postoperatorios</label><textarea name="notas"></textarea></div>
+        <div class="full"><label>Cirugía / Intervención *</label><input name="procedimiento" required placeholder="Ej. Ovariohisterectomía, Orquiectomía, Profilaxis dental" value="${esc(r?.procedimiento || "")}"></div>
+        <div><label>Fecha *</label><input type="date" name="fecha" value="${esc(hcFecha(r?.fecha))}" required></div>
+        <div><label>Protocolo Anestésico</label><input name="anestesia" placeholder="Inhalatoria / Disociativa" value="${esc(r?.anestesia || "")}"></div>
+        <div class="full"><label>Cirujano Responsable</label><input name="cirujano" value="${esc(r ? (r.cirujano || "") : perfil.nombre)}"></div>
+        <div class="full"><label>Descripción Quirúrgica y Cuidados Postoperatorios</label><textarea name="notas">${esc(r?.notas || "")}</textarea></div>
       </form>
     `,
-    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-cir" class="btn pri">Guardar Cirugía</button>`
+    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-cir" class="btn pri">${r ? "Guardar Cambios" : "Guardar Cirugía"}</button>`
   });
   $("f-cir").onsubmit = async e => {
     e.preventDefault();
     const payload = { mascota_id: pid, ...Object.fromEntries(new FormData(e.target)) };
-    await db.insert("cirugias", payload);
-    await vxVincularARecibo("cirugias", payload, pid);
+    if (r){
+      await db.update("cirugias", r.id, payload);
+    } else {
+      await db.insert("cirugias", payload);
+      await vxVincularARecibo("cirugias", payload, pid);
+    }
     closeModal();
     await syncAllData();
     renderSaas();
-    toast("Cirugía registrada.");
+    toast(r ? "Cirugía actualizada." : "Cirugía registrada.");
   };
 }
 
@@ -400,7 +426,6 @@ function openExamenModal(pid, exId = null){
 
   openModal({
     title: editando ? "Editar Examen / Resultado de Laboratorio" : "Registrar Examen / Resultado de Laboratorio",
-    size:"wide",
     bodyHTML: `
       <form id="f-exa" class="form-grid">
         <div><label>Tipo de Examen *</label><input name="tipo_examen" required value="${esc(vTipo)}" placeholder="Hemograma, Bioquímica, Ecografía, Rayos X"></div>
@@ -586,33 +611,46 @@ async function eliminarExamen(id){
   toast("Examen eliminado.");
 }
 
-function openMedicacionModal(pid){
+function openMedicacionModal(pid, id = null){
+  const r = id ? hcBuscar(state.medicacion, id) : null;
+  if (id && !r){ toast("No se encontró el registro.", true); return; }
   openModal({
-    title: "Prescribir Medicación",
+    title: r ? "Editar Medicación" : "Prescribir Medicación",
     bodyHTML: `
       <form id="f-med" class="form-grid">
-        <div class="full"><label>Medicamento / Principio Activo *</label><input name="medicamento" required></div>
-        <div><label>Dosis *</label><input name="dosis" required placeholder="10 mg/kg o 1 comprimido"></div>
-        <div><label>Frecuencia *</label><input name="frecuencia" required placeholder="Cada 12 horas"></div>
-        <div><label>Duración</label><input name="duracion" placeholder="7 días"></div>
-        <div><label>Fecha Inicio</label><input type="date" name="fecha_inicio" value="${hoy()}"></div>
+        <div class="full"><label>Medicamento / Principio Activo *</label><input name="medicamento" required value="${esc(r?.medicamento || "")}"></div>
+        <div><label>Dosis *</label><input name="dosis" required placeholder="10 mg/kg o 1 comprimido" value="${esc(r?.dosis || "")}"></div>
+        <div><label>Frecuencia *</label><input name="frecuencia" required placeholder="Cada 12 horas" value="${esc(r?.frecuencia || "")}"></div>
+        <div><label>Duración</label><input name="duracion" placeholder="7 días" value="${esc(r?.duracion || "")}"></div>
+        <div><label>Fecha Inicio</label><input type="date" name="fecha_inicio" value="${esc(hcFecha(r?.fecha_inicio))}"></div>
       </form>
     `,
-    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-med" class="btn pri">Prescribir</button>`
+    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-med" class="btn pri">${r ? "Guardar Cambios" : "Prescribir"}</button>`
   });
   $("f-med").onsubmit = async e => {
     e.preventDefault();
     const payload = { mascota_id: pid, ...Object.fromEntries(new FormData(e.target)) };
-    await db.insert("medicacion", payload);
-    await vxVincularARecibo("formulas", payload, pid);
+    if (r){
+      /* si cambió el inicio o la duración, se recalcula la fecha de fin */
+      const dias = parseInt((String(payload.duracion || "").match(/\d+/) || [])[0], 10);
+      if (dias && payload.fecha_inicio && typeof addDaysYMD === "function") payload.fecha_fin = addDaysYMD(payload.fecha_inicio, dias);
+      await db.update("medicacion", r.id, payload);
+      await hcEspejoMedEnConsulta(r.id, { ...r, ...payload });
+    } else {
+      await db.insert("medicacion", payload);
+      await vxVincularARecibo("formulas", payload, pid);
+    }
     closeModal();
     await syncAllData();
     renderSaas();
-    toast("Medicación prescrita.");
+    toast(r ? "Medicación actualizada." : "Medicación prescrita.");
   };
 }
 
-function openDocModal(pid, tipo){
+function openDocModal(pid, tipo, id = null){
+  const r = id ? hcBuscar(state.documentos, id) : null;
+  if (id && !r){ toast("No se encontró el registro.", true); return; }
+  if (r) tipo = r.tipo;
   const pet = state.mascotas.find(m => String(m.id) === String(pid));
   const templates = {
     "Receta Médica": `Rp/\n1. Medicamento: \n   Indicaciones: Administrar vía oral cada 12 horas por 7 días.\n\nRecomendaciones generales: Mantener hidratación constante y acudir a control.`,
@@ -620,25 +658,127 @@ function openDocModal(pid, tipo){
     "Certificado de Salud": `Certifico que el ejemplar ${pet?.nombre || "________"}, especie ${pet?.especie || ""}, raza ${pet?.raza || ""}, propiedad de ${pet?.duenio_nombre || "________"}, ha sido evaluado clínicamente en ${state.config.nombre_clinica} encontrándose clínicamente sano y apto.`
   };
   openModal({
-    title: `Generar ${tipo}`,
+    title: r ? `Editar ${tipo}` : `Generar ${tipo}`,
     size: "wide",
     bodyHTML: `
       <form id="f-doc" class="form-grid">
         <div><label>Tipo Documento</label><input name="tipo" value="${esc(tipo)}" readonly></div>
-        <div><label>Fecha</label><input type="date" name="fecha" value="${hoy()}"></div>
-        <div class="full"><label>Título *</label><input name="titulo" value="${esc(tipo + " - " + (pet?.nombre||""))}" required></div>
-        <div class="full"><label>Contenido del Documento *</label><textarea name="contenido" style="min-height:160px" required>${esc(templates[tipo] || "")}</textarea></div>
+        <div><label>Fecha</label><input type="date" name="fecha" value="${esc(hcFecha(r?.fecha))}"></div>
+        <div class="full"><label>Título *</label><input name="titulo" value="${esc(r ? (r.titulo || "") : tipo + " - " + (pet?.nombre||""))}" required></div>
+        <div class="full"><label>Contenido del Documento *</label><textarea name="contenido" style="min-height:160px" required>${esc(r ? (r.contenido || "") : (templates[tipo] || ""))}</textarea></div>
       </form>
     `,
-    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-doc" class="btn pri">Guardar Documento</button>`
+    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-doc" class="btn pri">${r ? "Guardar Cambios" : "Guardar Documento"}</button>`
   });
   $("f-doc").onsubmit = async e => {
     e.preventDefault();
     const payload = { mascota_id: pid, ...Object.fromEntries(new FormData(e.target)) };
-    await db.insert("documentos_clinicos", payload);
+    if (r) await db.update("documentos_clinicos", r.id, payload);
+    else await db.insert("documentos_clinicos", payload);
     closeModal();
     await syncAllData();
     renderSaas();
-    toast("Documento clínico guardado.");
+    toast(r ? "Documento actualizado." : "Documento clínico guardado.");
   };
+}
+
+/* ============ Filas editables de la historia clínica ============ */
+const HC_TIPOS = {
+  vacuna:     { tabla: "vacunas",                etiqueta: "la vacuna",          nombre: r => r.vacuna,                lista: () => state.vacunas },
+  desp:       { tabla: "desparasitaciones",      etiqueta: "la desparasitación", nombre: r => r.producto,             lista: () => state.desparasitaciones },
+  cirugia:    { tabla: "cirugias",               etiqueta: "la cirugía",         nombre: r => r.procedimiento,        lista: () => state.cirugias },
+  medicacion: { tabla: "medicacion",             etiqueta: "la medicación",      nombre: r => r.medicamento,          lista: () => state.medicacion },
+  doc:        { tabla: "documentos_clinicos",    etiqueta: "el documento",       nombre: r => r.titulo,               lista: () => state.documentos },
+  proc:       { tabla: "procedimientos_mascota", etiqueta: "el procedimiento",   nombre: r => r.nombre_procedimiento, lista: () => state.procMascota }
+};
+
+const hcBuscar = (lista, id) => (lista || []).find(x => String(x.id) === String(id)) || null;
+const hcFecha = f => f ? String(f).slice(0, 10) : hoy();
+const hcLista = v => Array.isArray(v) ? v : (typeof v === "string" && v ? (() => { try { return JSON.parse(v); } catch { return []; } })() : []);
+
+/* Una prescripción creada desde una consulta guarda su id dentro de la consulta: se mantienen sincronizadas */
+async function hcEspejoMedEnConsulta(medId, fila){
+  for (const c of state.consultas || []){
+    const lista = hcLista(c.medicamentos);
+    if (!lista.some(m => String(m.medicacion_id) === String(medId))) continue;
+    const nueva = lista.map(m => String(m.medicacion_id) !== String(medId) ? m : {
+      ...m, nombre: fila.medicamento, frecuencia: fila.frecuencia || "", duracion: fila.duracion || "",
+      dosis: [fila.dosis, fila.via_administracion].filter(Boolean).join(" - ")
+    });
+    try { await db.update("consultas", c.id, { medicamentos: nueva }); } catch (_) {}
+  }
+}
+
+async function hcMarcarMedSinAgenda(medId){
+  for (const c of state.consultas || []){
+    const lista = hcLista(c.medicamentos);
+    if (!lista.some(m => String(m.medicacion_id) === String(medId))) continue;
+    const nueva = lista.map(m => {
+      if (String(m.medicacion_id) !== String(medId)) return m;
+      const { medicacion_id, ...resto } = m;
+      return { ...resto, sin_agenda: true };
+    });
+    try { await db.update("consultas", c.id, { medicamentos: nueva }); } catch (_) {}
+  }
+}
+
+function hcAbrir(tipo, id){
+  const pid = state.selectedPetId;
+  if (tipo === "consulta"){
+    if (typeof openConsultaAtencion === "function") openConsultaAtencion({ consultaId: id, petId: pid });
+    else toast("La ventana de consulta no está cargada.", true);
+  }
+  else if (tipo === "vacuna") openVacunaModal(pid, id);
+  else if (tipo === "desp") openDespModal(pid, id);
+  else if (tipo === "cirugia") openCirugiaModal(pid, id);
+  else if (tipo === "examen") openExamenModal(pid, id);
+  else if (tipo === "medicacion") openMedicacionModal(pid, id);
+  else if (tipo === "doc") openDocModal(pid, null, id);
+  else if (tipo === "proc"){
+    if (typeof openRegistrarProcPacienteModal === "function") openRegistrarProcPacienteModal(id);
+    else toast("La ventana de procedimientos no está cargada.", true);
+  }
+}
+
+async function hcEliminar(tipo, id){
+  if (tipo === "consulta"){
+    if (typeof eaEliminarConsulta === "function") return eaEliminarConsulta(id);
+    toast("La ventana de consulta no está cargada.", true);
+    return;
+  }
+  if (tipo === "examen") return eliminarExamen(id);
+  const t = HC_TIPOS[tipo];
+  const r = t && hcBuscar(t.lista(), id);
+  if (!r) return;
+  const nombre = t.nombre(r) || "";
+  if (!confirm(`¿Eliminar ${t.etiqueta} «${nombre}»?\n\nEsta acción no se puede deshacer.`)) return;
+  try {
+    await db.remove(t.tabla, id);
+  } catch (err){
+    toast("No se pudo eliminar: " + (err?.message || "error"), true);
+    return;
+  }
+  if (tipo === "medicacion") await hcMarcarMedSinAgenda(id);
+  if (typeof log === "function") log("Eliminó " + t.etiqueta.replace(/^(el|la) /, ""), t.tabla, nombre);
+  try { await syncAllData(); renderSaas(); } catch (_) {}
+  toast("Registro eliminado.");
+}
+
+function hcEnlazar(){
+  const root = $("workspace");
+  if (!root || root._hcBound) return;
+  root._hcBound = true;
+  root.addEventListener("click", e => {
+    const del = e.target.closest("[data-hc-del]");
+    if (del){ e.preventDefault(); e.stopPropagation(); hcEliminar(del.dataset.hcDel, del.dataset.hcId); return; }
+    const fila = e.target.closest("[data-hc-open]");
+    if (!fila || e.target.closest("a, button, input, select, textarea, label")) return;
+    hcAbrir(fila.dataset.hcOpen, fila.dataset.hcId);
+  });
+  root.addEventListener("keydown", e => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-hc-open]")){
+      e.preventDefault();
+      hcAbrir(e.target.dataset.hcOpen, e.target.dataset.hcId);
+    }
+  });
 }

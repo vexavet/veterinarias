@@ -71,23 +71,38 @@ function openCatalogoProcModal(){
   };
 }
 
-function openRegistrarProcPacienteModal(){
+function openRegistrarProcPacienteModal(procId = null){
+  const pm = procId ? (state.procMascota || []).find(x => String(x.id) === String(procId)) : null;
+  if (procId && !pm){ toast("No se encontró el procedimiento.", true); return; }
   openModal({
-    title: "Registrar Procedimiento Realizado a Paciente",
+    title: pm ? "Editar Procedimiento Realizado" : "Registrar Procedimiento Realizado a Paciente",
     bodyHTML: `
       <form id="f-procp" class="form-grid">
-        <div><label>Paciente *</label><select name="mascota_id" id="pp-pet" required>${state.mascotas.map(m => `<option value="${m.id}">${esc(m.nombre)}</option>`).join("")}</select></div>
-        <div><label>Fecha *</label><input type="date" name="fecha" value="${hoy()}" required></div>
-        <div class="full"><label>Procedimiento *</label><input name="nombre_procedimiento" list="dl-procs" required><datalist id="dl-procs">${state.procedimientos.map(p=>`<option value="${esc(p.nombre)}">`).join("")}</datalist></div>
-        <div class="full"><label>Veterinario</label><input name="veterinario" value="${esc(perfil.nombre)}"></div>
-        <div class="full"><label>Observaciones</label><textarea name="notas"></textarea></div>
+        <div><label>Paciente *</label><select name="mascota_id" id="pp-pet" required ${pm ? "disabled" : ""}>${state.mascotas.map(m => `<option value="${m.id}" ${pm && String(pm.mascota_id) === String(m.id) ? "selected" : ""}>${esc(m.nombre)}</option>`).join("")}</select></div>
+        <div><label>Fecha *</label><input type="date" name="fecha" value="${esc(pm?.fecha ? String(pm.fecha).slice(0, 10) : hoy())}" required></div>
+        <div class="full"><label>Procedimiento *</label><input name="nombre_procedimiento" list="dl-procs" required value="${esc(pm?.nombre_procedimiento || "")}"><datalist id="dl-procs">${state.procedimientos.map(p=>`<option value="${esc(p.nombre)}">`).join("")}</datalist></div>
+        <div class="full"><label>Veterinario</label><input name="veterinario" value="${esc(pm ? (pm.veterinario || "") : perfil.nombre)}"></div>
+        <div class="full"><label>Observaciones</label><textarea name="notas">${esc(pm?.notas || "")}</textarea></div>
       </form>
     `,
-    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-procp" class="btn pri">Registrar</button>`
+    footHTML: `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" form="f-procp" class="btn pri">${pm ? "Guardar Cambios" : "Registrar"}</button>`
   });
   $("f-procp").onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
+    if (pm){
+      await db.update("procedimientos_mascota", pm.id, {
+        fecha: fd.get("fecha"),
+        nombre_procedimiento: fd.get("nombre_procedimiento"),
+        veterinario: fd.get("veterinario"),
+        notas: fd.get("notas")
+      });
+      closeModal();
+      await syncAllData();
+      renderSaas();
+      toast("Procedimiento actualizado.");
+      return;
+    }
     const sel = $("pp-pet");
     await db.insert("procedimientos_mascota", {
       mascota_id: fd.get("mascota_id"),

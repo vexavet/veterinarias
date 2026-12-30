@@ -1054,3 +1054,16 @@ textarea.vp-in{resize:vertical;line-height:1.45}
 .ag-cerradas input{width:auto;margin:0}
 .fc-event.fc-ev-cerrada{opacity:.5}
 .fc-event.fc-ev-cerrada .fc-event-title,.fc-event.fc-ev-cerrada .fc-event-time{text-decoration:line-through}
+
+/* ================= Historia clínica: filas editables ================= */
+.hc-row{cursor:pointer;transition:background-color .15s ease,box-shadow .15s ease}
+.saas-tbl tbody tr.hc-row:hover td,.saas-tbl tbody tr.hc-row:active td{background:#f0fdfa}
+.saas-tbl tbody tr.hc-row:hover td:first-child,.saas-tbl tbody tr.hc-row:active td:first-child{box-shadow:inset 3px 0 0 var(--saas-pri,#0d9488)}
+.saas-tbl tbody tr.hc-row:focus-visible{outline:2px solid var(--saas-pri,#0d9488);outline-offset:-2px}
+.tl-item.hc-row{border-radius:10px;padding-top:6px;padding-bottom:6px;padding-right:8px}
+.tl-item.hc-row:hover,.tl-item.hc-row:active{background:#f0fdfa;box-shadow:inset 3px 0 0 var(--saas-pri,#0d9488)}
+.tl-item.hc-row:focus-visible{outline:2px solid var(--saas-pri,#0d9488);outline-offset:1px}
+.hc-x-th,.hc-x-td{width:40px;text-align:center!important}
+.hc-x{display:inline-grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:7px;background:transparent;color:#94a3b8;cursor:pointer;transition:background-color .15s ease,color .15s ease}
+.hc-x:hover,.hc-x:focus-visible{background:#fee2e2;color:#dc2626;outline:0}
+.hc-x svg{pointer-events:none}

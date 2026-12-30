@@ -1184,6 +1184,7 @@ async function eaSincronizarMedicacion(payload){
   }
   ea.medsQuitadas = [];
   for (const m of payload.medicamentos){
+    if (m.sin_agenda) continue;   // el usuario lo quitó de la pestaña Medicación: no se vuelve a registrar
     const registrado = m.medicacion_id && existentes.has(String(m.medicacion_id));
     if (!payload.seguimiento.agenda_med){
       if (registrado) await db.remove("medicacion", m.medicacion_id);
@@ -1243,7 +1244,40 @@ function eaAlertasControl(todayStr, in15, petById){
   return out;
 }
 
+/* ---------- Eliminar una consulta (desde la historia clínica) ---------- */
+async function eaEliminarConsulta(id){
+  const c = (state.consultas || []).find(x => String(x.id) === String(id));
+  if (!c) return;
+  const adj = eaJSON(c.adjuntos, []);
+  const meds = eaJSON(c.medicamentos, []).filter(m => m.medicacion_id && (state.medicacion || []).some(x => String(x.id) === String(m.medicacion_id)));
+  const nombre = c.motivo || "sin motivo";
+  const msg = `¿Eliminar la consulta «${nombre}» del ${eaFechaCorta(c.fecha)}?` +
+    (adj.length ? `\n\nTambién se eliminarán ${adj.length} archivo${adj.length === 1 ? "" : "s"} adjunto${adj.length === 1 ? "" : "s"}.` : "") +
+    `\n\nEsta acción no se puede deshacer.`;
+  if (!confirm(msg)) return;
+  const quitarMeds = meds.length
+    ? confirm(`Esta consulta registró ${meds.length} medicamento${meds.length === 1 ? "" : "s"} en la pestaña Medicación.\n\n¿Quitar${meds.length === 1 ? "lo" : "los"} también?\n\nAceptar: quitar · Cancelar: conservar`)
+    : false;
+  try {
+    await db.remove("consultas", id);
+  } catch (err){
+    toast("No se pudo eliminar la consulta: " + (err?.message || "error"), true);
+    return;
+  }
+  const avisos = [];
+  if (quitarMeds){
+    for (const m of meds){ try { await db.remove("medicacion", m.medicacion_id); } catch (_) { avisos.push("algún medicamento"); } }
+  }
+  if (adj.length){
+    try { await sb.storage.from(EA_BUCKET).remove(adj.map(a => a.path).filter(Boolean)); } catch (_) { avisos.push("algún archivo adjunto"); }
+  }
+  if (typeof log === "function") log("Eliminó consulta", "consultas", nombre);
+  try { await syncAllData(); renderSaas(); } catch (_) {}
+  toast(avisos.length ? `Consulta eliminada, pero no se pudo quitar: ${avisos.join(", ")}.` : "Consulta eliminada.", avisos.length > 0);
+}
+
 window.atenderCita = atenderCita;
+window.eaEliminarConsulta = eaEliminarConsulta;
 window.eaAlertasControl = eaAlertasControl;
 window.openConsultaAtencion = openConsultaAtencion;
 })();
