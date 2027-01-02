@@ -201,13 +201,21 @@ const AG_PALETA_EXTRA = ["#0d9488", "#2563eb", "#7c3aed", "#d97706", "#0891b2", 
    agTipoCanonico() devuelve el nombre tal como está hoy en el catálogo (AGENDA_TIPOS_CITA), así las citas antiguas
    guardadas como «Consulta» se muestran, se colorean y se miden igual que las nuevas «Consulta general». */
 const agTipoClave = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " ").replace(/ general$/, "");
+/* Tipos de servicio que se pueden agendar: los servicios que ofrece la clínica (Configuración → Localización y servicios).
+   Si la clínica aún no tiene servicios configurados, se usa el catálogo base de la agenda. */
+function agTiposCita(){
+  const propios = Array.isArray(state.config?.servicios_lista)
+    ? [...new Set(state.config.servicios_lista.map(x => String(x ?? "").trim()).filter(Boolean))]
+    : [];
+  if (propios.length) return propios;
+  return typeof AGENDA_TIPOS_CITA !== "undefined" ? AGENDA_TIPOS_CITA : [];
+}
 function agTipoCanonico(tipo){
-  const lista = typeof AGENDA_TIPOS_CITA !== "undefined" ? AGENDA_TIPOS_CITA : [];
-  return lista.find(t => agTipoClave(t) === agTipoClave(tipo)) || tipo || "";
+  return agTiposCita().find(t => agTipoClave(t) === agTipoClave(tipo)) || tipo || "";
 }
 /* Opciones del desplegable «Tipo de servicio»: si la cita trae un tipo que ya no está en el catálogo, se conserva como opción extra */
 function agTiposOpcionesHTML(actual){
-  const lista = typeof AGENDA_TIPOS_CITA !== "undefined" ? AGENDA_TIPOS_CITA : [];
+  const lista = agTiposCita();
   const sel = agTipoCanonico(actual);
   const opciones = sel && !lista.includes(sel) ? [sel, ...lista] : lista;
   return opciones.map(t => `<option ${sel === t ? "selected" : ""}>${esc(t)}</option>`).join("");

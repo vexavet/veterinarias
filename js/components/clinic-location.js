@@ -524,13 +524,23 @@ async function initClinicLocationAndServices(prefix, { logoUrl = "", disabled = 
     servList.onchange = updateServSummary;
 
     if (servAddBtn && servNewInput){
+      /* Compara sin distinguir mayúsculas, tildes ni espacios repetidos («Consulta general» = «consulta  General») */
+      const svcKey = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
       const addCustomService = () => {
-        const val = servNewInput.value.trim();
+        const val = servNewInput.value.trim().replace(/\s+/g, " ");
         if (!val) return;
-        const exists = Array.from(servList.querySelectorAll('input[type="checkbox"]'))
-          .some(cb => cb.value.toLowerCase() === val.toLowerCase());
-        if (exists){
-          toast("Ese servicio ya está en la lista.", true);
+        const existente = Array.from(servList.querySelectorAll('input[type="checkbox"]'))
+          .find(cb => svcKey(cb.value) === svcKey(val));
+        if (existente){
+          /* Ya existe: no se duplica; si estaba desmarcado, se marca y se lleva a la vista */
+          const yaMarcado = existente.checked;
+          existente.checked = true;
+          updateServSummary();
+          existente.closest("label")?.scrollIntoView({ block: "nearest" });
+          servNewInput.value = "";
+          toast(yaMarcado
+            ? `«${existente.value}» ya estaba en la lista y marcado.`
+            : `«${existente.value}» ya existía en la lista: quedó marcado.`, yaMarcado);
           return;
         }
         const lbl = document.createElement("label");

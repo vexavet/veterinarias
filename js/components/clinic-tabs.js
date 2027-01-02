@@ -266,7 +266,7 @@ function renderClinicTabPanelsHTML({ prefix, data, ov, logoUrl, dis = "", includ
                 </div>
               </div>
             </div>
-            <div class="cl-field-help">Informativo para ser localizado por posibles clientes, no condiciona el funcionamiento del sistema</div>
+            <div class="cl-field-help">Estos servicios aparecen al agendar una cita y pueden ser vistos por posibles clientes para localizarte</div>
           </div>
         </div>
 

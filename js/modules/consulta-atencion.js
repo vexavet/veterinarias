@@ -1145,7 +1145,7 @@ function eaAbrirVistaPrevia(){
 async function eaAgendarControl(payload, consultaId){
   const sg = payload.seguimiento;
   if (sg.fecha < cqAhoraLocal().slice(0, 10)) return { ok: false, motivo: "la fecha de control ya pasó" };
-  const tipos = typeof AGENDA_TIPOS_CITA !== "undefined" ? AGENDA_TIPOS_CITA : [];
+  const tipos = typeof agTiposCita === "function" ? agTiposCita() : (typeof AGENDA_TIPOS_CITA !== "undefined" ? AGENDA_TIPOS_CITA : []);
   const tipo = tipos.find(t => /^control/i.test(t)) || tipos.find(t => /^consulta/i.test(t)) || tipos[0] || "Consulta";
   const start = `${sg.fecha}T${sg.hora || "09:00"}`;
   const end = agFinDesdeInicio(start, typeof agDuracionMin === "function" ? agDuracionMin(tipo) : 30);
